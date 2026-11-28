@@ -1238,7 +1238,7 @@
       await updatePassword(u, newPass);
     };
 
-    window.APP_BUILD_VERSION = "2026-11-27T08:54:15Z";
+    window.APP_BUILD_VERSION = "2026-11-28T21:54:25Z";
     window.appDataLoaded = false;
     window.appData = window.appData || {};
     window.waitForAppData = function(timeoutMs = 8000) {
@@ -1254,9 +1254,16 @@
     let dbListening = false;
     let sessionAnnounced = false;
     let appDataPollTimer = null;
+    let lastAppDataJSON = null;
 
     function applyAppDataSnapshot(val, userEmail) {
       if (val) {
+        // 🎥 منعيدش رسم الصفحة كلها (وبالتالي منوقفش فيديو شغال أو نرجعه لأول) لو البيانات
+        // الجاية من فايربيز هي نفسها اللي عندنا بالظبط - غالبية دورات التحديث كل 15 ثانية
+        // مفيهاش أي تغيير فعلي، فمفيش داعي نعيد رسم أي حاجة.
+        const newJSON = JSON.stringify(val);
+        const dataChanged = newJSON !== lastAppDataJSON;
+        lastAppDataJSON = newJSON;
         window.appData = val;
         if(!window.appData.exams) window.appData.exams = [];
         if(!window.appData.homeworks) window.appData.homeworks = [];
@@ -1281,7 +1288,9 @@
           document.getElementById('external-announcement-text').innerText = window.appData.externalAnnouncement;
         }
         // منمنعش تحديث واجهة الامتحان لو الطالب جوه امتحان شغّال دلوقتي، عشان منقطعش عليه
-        if(!window.isInsideExam) renderAll();
+        // وكمان منعيدش الرسم خالص لو البيانات الجاية من فايربيز زي اللي عندنا بالظبط (غالبية
+        // دورات الـ 15 ثانية)، عشان ده اللي كان بيوقّف أي فيديو شغال ويرجعه لأول ثانية من غير داعي.
+        if(!window.isInsideExam && dataChanged) renderAll();
       }
       window.appDataLoaded = true;
       if(!sessionAnnounced) {
