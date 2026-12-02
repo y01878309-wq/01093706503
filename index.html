@@ -1238,7 +1238,7 @@
       await updatePassword(u, newPass);
     };
 
-    window.APP_BUILD_VERSION = "2026-11-28T21:54:25Z";
+    window.APP_BUILD_VERSION = "2026-12-02T23:53:52Z";
     window.appDataLoaded = false;
     window.appData = window.appData || {};
     window.waitForAppData = function(timeoutMs = 8000) {
@@ -3188,15 +3188,20 @@ ${bookText}
       document.getElementById('ai-prompt-box').style.display = 'block';
     }
 
-    function copyAIPrompt() {
+    async function copyAIPrompt() {
       const ta = document.getElementById('ai-prompt-output');
       ta.style.display = 'block';
-      ta.select();
-      if(navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(ta.value).then(() => alert('✅ اتنسخ الطلب!'));
-      } else {
-        alert('اضغط Ctrl+C لنسخ النص.');
+      ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);   // بعض الأجهزة محتاجة focus() قبل select() عشان التحديد يفضل ظاهر
+      // 🛡️ داخل تطبيق الـ APK المحوّل، navigator.clipboard غالباً مش موجودة أو بترفض من غير إذن - فبنجرب الطريقة القديمة execCommand كبديل مضمون، مش بس رسالة "اضغط Ctrl+C" اللي مالهاش معنى على الموبايل
+      let copied = false;
+      try {
+        if(navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(ta.value); copied = true; }
+      } catch(e) { /* نكمل للطريقة البديلة */ }
+      if(!copied) {
+        try { copied = document.execCommand('copy'); } catch(e) { copied = false; }
       }
+      if(copied) alert('✅ اتنسخ الطلب! بقى تقدر تلزقه في أي شات ذكاء اصطناعي.');
+      else alert('مقدرناش ننسخ تلقائي. النص اتحدد تحت - اضغط عليه مطولاً واختر "نسخ" من القايمة اللي هتظهر.');
     }
 
     /* 📚 مكتبة الكتب المحفوظة (للأدمن): بتتحفظ في فايربيز تحت adminBooks (للأدمن بس) ونسخة احتياطية في المتصفح */
@@ -3430,48 +3435,56 @@ ${JSON.stringify(items)}`;
       btn.disabled = true;
       // ⏱️ عداد حي بالثواني عشان يبقى واضح إنها لسه شغالة مش واقفة
       const startedAt = Date.now();
-      let statusPrefix = '⏳ جاري المحاولة... ';
       const tickTimer = setInterval(() => {
         const secs = Math.round((Date.now() - startedAt) / 1000);
-        say(statusPrefix + `(${secs} ثانية)`);
+        say(`⏳ جاري سؤال ${models.length} نماذج في نفس الوقت (${secs} ثانية)...`);
       }, 1000);
-      say(statusPrefix + '(0 ثانية)');
+      say('⏳ جاري سؤال ' + 'كل النماذج في نفس الوقت (0 ثانية)...');
 
       const models = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-3.6-flash'];
-      let err = '', done = false;
       const sleep = ms => new Promise(res => setTimeout(res, ms));
 
-      outer:
-      for (let mi = 0; mi < models.length; mi++) {
-        const m = models[mi];
-        // لو الموديل مزنوق بالضغط (503)، نجرب عليه تاني مرة واحدة كمان قبل ما نسيبه، لإن الزنقة دي غالباً مؤقتة وبتعدي في ثواني
-        for (let attempt = 1; attempt <= 2; attempt++) {
-          statusPrefix = `⏳ جاري المحاولة (نموذج ${mi + 1}/${models.length}${attempt > 1 ? ' - إعادة محاولة' : ''})... `;
-          try {
-            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-              body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.4 } }) });
-            const d = await r.json();
-            if(!r.ok) {
-              err = (d.error && d.error.message) || ('HTTP ' + r.status);
-              if(r.status === 429) { err = 'وصلت للحد المجاني (الدقيقة أو اليوم). استنى شوية وجرب تاني.'; break outer; }
-              if(r.status === 401 || r.status === 403 || /API key/i.test(err)) { err = 'المفتاح غلط أو مقيّد بدومين تاني. تأكد منه.'; break outer; }
-              if(r.status === 503 && attempt === 1) { await sleep(2500); continue; } // مزنوق مؤقتاً، نجرب تاني بسرعة
-              break; // فشل غير متوقع، ننتقل للموديل اللي بعده
-            }
-            const text = (((d.candidates || [])[0] || {}).content || {}).parts;
-            const out = (text || []).map(p => p.text || '').join('');
-            if(!out) { err = 'الرد جه فاضي'; break; }
-            document.getElementById('ai-json-input').value = out;
-            applyAIGeneratedQuestions();
-            clearInterval(tickTimer);
-            say('✅ اتولّدت الأسئلة وانضافت تحت. راجعها كويس قبل النشر.');
-            done = true; break outer;
-          } catch(e) { err = 'مشكلة في الاتصال بالنت'; break; }
+      // بنسأل كل النماذج الـ 3 مرة واحدة بالتوازي (مش واحد ورا التاني) وناخد أول رد سليم يجي - ده اللي بيوفّر الوقت لما نموذج يكون مزنوق.
+      // كل نموذج لوحده بيعيد المحاولة لنفسه 3 مرات (بمهلة متزايدة) لو الرد كان "503 مزنوق بالضغط مؤقتاً"، من غير ما يأخر باقي النماذج.
+      async function callModel(m, attempt) {
+        attempt = attempt || 1;
+        let r, d;
+        try {
+          r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.4 } }) });
+        } catch(e) { throw { code: 0, msg: 'مشكلة في الاتصال بالنت' }; }
+        try { d = await r.json(); } catch(e) { throw { code: r.status, msg: 'رد غير مفهوم من الخادم' }; }
+        if(!r.ok) {
+          let msg = (d.error && d.error.message) || ('HTTP ' + r.status);
+          if(r.status === 429) throw { code: 429, msg: 'وصلت للحد المجاني (الدقيقة أو اليوم). استنى شوية وجرب تاني.' };
+          if(r.status === 401 || r.status === 403 || /API key/i.test(msg)) throw { code: 401, msg: 'المفتاح غلط أو مقيّد بدومين تاني. تأكد منه.' };
+          if(r.status === 503 && attempt < 3) { await sleep(1200 * attempt); return callModel(m, attempt + 1); }
+          throw { code: r.status, msg: msg };
         }
+        const text = (((d.candidates || [])[0] || {}).content || {}).parts;
+        const out = (text || []).map(p => p.text || '').join('');
+        if(!out) throw { code: 0, msg: 'الرد جه فاضي' };
+        return out;
+      }
+
+      let out = null, err = 'حصل خطأ غير متوقع';
+      try {
+        out = await Promise.any(models.map(m => callModel(m)));
+      } catch (agg) {
+        // كل النماذج فشلت: نفضّل نعرض أوضح سبب (المفتاح غلط / وصلت للحد) لو ظهر عند أي نموذج، بدل آخر رسالة عشوائية
+        const errs = (agg && agg.errors) || [];
+        const priority = errs.find(e => e && e.code === 401) || errs.find(e => e && e.code === 429) || errs[0];
+        err = (priority && priority.msg) || 'كل النماذج مزنوقة بالضغط دلوقتي. جرب تاني بعد دقيقة، أو استخدم طريقة النسخ واللصق تحت.';
       }
       clearInterval(tickTimer);
-      if(!done) say('❌ ' + err + ' (بعد ' + Math.round((Date.now() - startedAt) / 1000) + ' ثانية)');
+      if(out) {
+        document.getElementById('ai-json-input').value = out;
+        applyAIGeneratedQuestions();
+        say('✅ اتولّدت الأسئلة وانضافت تحت. راجعها كويس قبل النشر.');
+      } else {
+        say('❌ ' + err + ' (بعد ' + Math.round((Date.now() - startedAt) / 1000) + ' ثانية)');
+      }
       btn.disabled = false;
     }
 
