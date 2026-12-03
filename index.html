@@ -1268,7 +1268,7 @@
       await updatePassword(u, newPass);
     };
 
-    window.APP_BUILD_VERSION = "2026-12-03T06:29:12Z";
+    window.APP_BUILD_VERSION = "2026-12-03T06:49:06Z";
     window.appDataLoaded = false;
     window.appData = window.appData || {};
     window.waitForAppData = function(timeoutMs = 8000) {
@@ -3980,6 +3980,14 @@ ${JSON.stringify(items)}`;
 
     // 🎥 بيضمن إن أي لينك يوتيوب (قديم أو جديد) يتعرض بأقل شعار واقتراحات ممكنة، حتى لو اتحفظ في قاعدة البيانات زمان من غير البارامترات دي
     function cleanYoutubeEmbedParams(src) {
+      // لينك منشور تليجرام (t.me/قناة/رقم): بنفتحه بصيغة التضمين الرسمية (embed) عشان يتشغّل جوه المنصة بدل صفحة "افتح في تليجرام" بشعارها.
+      // شعار تليجرام الصغير على المشغّل نفسه مش ممكن نشيله، ده من تليجرام؛ ولو عايز فيديو من غير أي شعار استخدم يوتيوب غير مدرج أو رفع مباشر.
+      try {
+        const u = new URL(src);
+        if (u.hostname === 't.me' && /^\/[A-Za-z0-9_]+\/\d+\/?$/.test(u.pathname)) {
+          return 'https://t.me' + u.pathname.replace(/\/$/, '') + '?embed=1&mode=tme';
+        }
+      } catch (e) { /* مش لينك عادي */ }
       if (!src || !src.includes('youtube.com/embed/')) return src;
       const base = src.split('?')[0];
       return base + '?rel=0&modestbranding=1&iv_load_policy=3';
