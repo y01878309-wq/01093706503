@@ -923,6 +923,13 @@
         <input type="text" id="bc-title-input" class="auth-input" placeholder="عنوان البث (مثال: مراجعة نهاية الترم)" style="background:#f8fafc; color:#1e293b; margin-bottom:6px; padding-left:12px; font-size:12px;">
         <div style="font-size: 10px; color: #64748b; margin-bottom: 8px;">مناسب لحد حوالي 15-20 طالب متابع في نفس اللحظة. لو الفصل أكبر من كده ممكن الجودة تقل.</div>
         <button class="btn-main" style="width: 100%; background: #dc2626;" onclick="adminStartBroadcast()">🔴 ابدأ بث مباشر</button>
+        <div style="border-top:1px dashed #cbd5e1; margin:10px 0 8px;"></div>
+        <div style="font-size: 11px; font-weight: bold; color: #475569; margin-bottom: 4px;">🔗 أو بث بلينك خارجي (يوتيوب لايف / تلجرام) لعدد كبير</div>
+        <input type="text" id="bc-ext-url" class="auth-input" placeholder="الصق لينك البث هنا (https://...)" style="background:#f8fafc; color:#1e293b; margin-bottom:6px; padding-left:12px; font-size:12px; direction:ltr;">
+        <div style="display:flex; gap:6px;">
+          <button class="btn-main" style="flex:2; background:#7c3aed;" onclick="adminPublishExternalBroadcast()">📣 انشر اللينك للطلبة</button>
+          <button class="btn-main" style="flex:1; background:#64748b;" onclick="adminStopExternalBroadcast()">إيقاف</button>
+        </div>
       </div>
 
       <div style="background: white; padding: 10px; border-radius: 10px; margin-bottom: 12px; border: 1px solid #cbd5e1;">
@@ -1261,7 +1268,7 @@
       await updatePassword(u, newPass);
     };
 
-    window.APP_BUILD_VERSION = "2026-12-03T06:18:25Z";
+    window.APP_BUILD_VERSION = "2026-12-03T06:29:12Z";
     window.appDataLoaded = false;
     window.appData = window.appData || {};
     window.waitForAppData = function(timeoutMs = 8000) {
@@ -1968,6 +1975,7 @@
     let hostBroadcast = null;   // { id, title, localStream, peers: Map(viewerKey -> {pc, unsub}), unsubViewers }
     let viewerBroadcast = null; // { id, myKey, pc, unsub }
     let knownLiveBroadcastId = null;
+    let knownLiveBroadcastUrl = null;
 
     function genBroadcastId() { return 'bc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8); }
 
@@ -1980,6 +1988,7 @@
           if (!banner) return;
           if (val && val.status === 'live' && val.from !== myEmail && !viewerBroadcast) {
             knownLiveBroadcastId = val.id;
+            knownLiveBroadcastUrl = val.url || null;
             document.getElementById('bc-banner-title').innerText = val.title || 'بث المعلم';
             banner.style.display = 'block';
           } else if (!val || val.status !== 'live') {
@@ -2082,6 +2091,7 @@
 
     /* 👁 الطالب: الانضمام للبث لما يدوس على البانر */
     async function bcJoinAsViewer() {
+      if (knownLiveBroadcastUrl) { window.open(knownLiveBroadcastUrl, '_blank'); return; }   // بث بلينك خارجي (يوتيوب/تلجرام)
       if (viewerBroadcast || !knownLiveBroadcastId) return;
       const myEmail = localStorage.getItem('fahem_email');
       const myKey = safeSessionKey(myEmail);
@@ -2142,6 +2152,24 @@
       document.getElementById('broadcast-modal').style.display = 'none';
       const vid = document.getElementById('bc-remote-video'); if (vid) vid.srcObject = null;
     }
+    async function adminPublishExternalBroadcast() {
+      const myEmail = localStorage.getItem('fahem_email');
+      if (!isAdminEmail(myEmail)) { alert('⚠️ البث متاح للأدمن بس'); return; }
+      if (hostBroadcast) { alert('⚠️ فيه بث مباشر شغال، أنهيه الأول'); return; }
+      const url = (document.getElementById('bc-ext-url').value || '').trim();
+      if (!/^https:\/\/[^\s]+$/i.test(url)) { alert('الصق لينك صحيح بيبدأ بـ https://'); return; }
+      const title = (document.getElementById('bc-title-input').value || '').trim() || 'بث المعلم';
+      try {
+        await window.dbSet(window.dbRef(window.db, 'liveBroadcast'), { id: genBroadcastId(), from: myEmail, title, url, status: 'live', startedAt: Date.now() });
+        alert('✅ اللينك اتنشر. الطلبة هيشوفوا شريط "بث مباشر" فوق الشاشة.');
+      } catch (e) { alert('تعذر نشر اللينك، تأكد من الاتصال وقواعد قاعدة البيانات'); }
+    }
+    async function adminStopExternalBroadcast() {
+      if (!isAdminEmail(localStorage.getItem('fahem_email'))) return;
+      try { await window.dbRemove(window.dbRef(window.db, 'liveBroadcast')); alert('تم إيقاف البث.'); } catch (e) { alert('تعذر الإيقاف'); }
+    }
+    window.adminPublishExternalBroadcast = adminPublishExternalBroadcast;
+    window.adminStopExternalBroadcast = adminStopExternalBroadcast;
     window.adminStartBroadcast = adminStartBroadcast;
     window.adminEndBroadcast = adminEndBroadcast;
     window.bcJoinAsViewer = bcJoinAsViewer;
