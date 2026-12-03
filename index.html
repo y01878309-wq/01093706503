@@ -1268,7 +1268,7 @@
       await updatePassword(u, newPass);
     };
 
-    window.APP_BUILD_VERSION = "2026-12-03T06:49:06Z";
+    window.APP_BUILD_VERSION = "2026-12-03T06:54:54Z";
     window.appDataLoaded = false;
     window.appData = window.appData || {};
     window.waitForAppData = function(timeoutMs = 8000) {
@@ -3956,7 +3956,17 @@ ${JSON.stringify(items)}`;
 
     // 🎬 بيحوّل أي صيغة لينك يوتيوب شائعة (watch?v=, youtu.be, shorts, فيه باراميترات زيادة زي &t=30s)
     // للصيغة اللي ممكن تتفتح جوه iframe داخل المنصة (embed). أي لينك مش يوتيوب (زي تليجرام) بيرجع زي ما هو.
+    // لينك من غير https:// (زي t.me/قناة/12) كان بيتحفظ زي ما هو، والمتصفح بيعتبره مسار جوه المنصة نفسها
+    // فكان الفيديو بيعرض المنصة جواه. هنا بنضيف https:// تلقائياً لو الشكل شكل دومين.
+    function normalizeVideoLink(link) {
+      link = (link || '').trim();
+      if (!link || /^(https?:)?\/\//i.test(link) || /^(blob|data):/i.test(link)) return link;
+      if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/|\?|$)/i.test(link)) return 'https://' + link;
+      return link;
+    }
+
     function toYoutubeEmbedUrl(link) {
+      link = normalizeVideoLink(link);
       try {
         const url = new URL(link.trim());
         let videoId = null;
@@ -3980,6 +3990,7 @@ ${JSON.stringify(items)}`;
 
     // 🎥 بيضمن إن أي لينك يوتيوب (قديم أو جديد) يتعرض بأقل شعار واقتراحات ممكنة، حتى لو اتحفظ في قاعدة البيانات زمان من غير البارامترات دي
     function cleanYoutubeEmbedParams(src) {
+      src = normalizeVideoLink(src);
       // لينك منشور تليجرام (t.me/قناة/رقم): بنفتحه بصيغة التضمين الرسمية (embed) عشان يتشغّل جوه المنصة بدل صفحة "افتح في تليجرام" بشعارها.
       // شعار تليجرام الصغير على المشغّل نفسه مش ممكن نشيله، ده من تليجرام؛ ولو عايز فيديو من غير أي شعار استخدم يوتيوب غير مدرج أو رفع مباشر.
       try {
