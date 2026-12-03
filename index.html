@@ -918,10 +918,11 @@
         <button class="btn-main" onclick="addVideo()" style="width: 100%; background: #0284c7;">إضافة الفيديو للمنصة 🎥</button>
       </div>
 
-      <div style="background: white; padding: 10px; border-radius: 10px; margin-bottom: 12px; border: 1px solid #cbd5e1; opacity:0.75;">
+      <div style="background: white; padding: 10px; border-radius: 10px; margin-bottom: 12px; border: 1px solid #cbd5e1;">
         <div style="font-size: 11px; font-weight: bold; color: #475569; margin-bottom: 4px;">🔴 بث مباشر مع كل الطلبة</div>
-        <div style="font-size: 10px; color: #64748b; margin-bottom: 8px;">محتاج سيرفر بث مخصص (جاري تجهيزه) - هيتفعل قريبًا</div>
-        <button class="btn-main" disabled style="width: 100%; background: #94a3b8; cursor:not-allowed;">قريباً 🚧</button>
+        <input type="text" id="bc-title-input" class="auth-input" placeholder="عنوان البث (مثال: مراجعة نهاية الترم)" style="background:#f8fafc; color:#1e293b; margin-bottom:6px; padding-left:12px; font-size:12px;">
+        <div style="font-size: 10px; color: #64748b; margin-bottom: 8px;">مناسب لحد حوالي 15-20 طالب متابع في نفس اللحظة. لو الفصل أكبر من كده ممكن الجودة تقل.</div>
+        <button class="btn-main" style="width: 100%; background: #dc2626;" onclick="adminStartBroadcast()">🔴 ابدأ بث مباشر</button>
       </div>
 
       <div style="background: white; padding: 10px; border-radius: 10px; margin-bottom: 12px; border: 1px solid #cbd5e1;">
@@ -1181,6 +1182,28 @@
     </div>
   </div>
 
+  <div id="bc-banner" style="display:none; position:fixed; top:0; left:0; right:0; z-index:99998; background:#dc2626; color:white; text-align:center; padding:8px 10px; font-size:13px; font-weight:bold; cursor:pointer;" onclick="bcJoinAsViewer()">
+    📡 بث مباشر دلوقتي: <span id="bc-banner-title">—</span> — دوس هنا عشان تتابع
+  </div>
+
+  <div id="broadcast-modal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.92); z-index:99999; align-items:center; justify-content:center; padding:16px;">
+    <div id="bc-host-box" style="display:none; width:100%; max-width:420px;">
+      <div style="position:relative; background:#000; border-radius:14px; overflow:hidden; aspect-ratio:3/4;">
+        <video id="bc-local-video" autoplay playsinline muted style="width:100%; height:100%; object-fit:cover;"></video>
+        <div style="position:absolute; top:10px; right:10px; background:rgba(220,38,38,0.9); color:white; font-size:11px; padding:4px 8px; border-radius:6px; font-weight:bold;">🔴 بث مباشر</div>
+        <div id="bc-viewer-count" style="position:absolute; top:10px; left:10px; background:rgba(0,0,0,0.55); color:white; font-size:11px; padding:4px 8px; border-radius:6px;">👁 0 طالب متابع</div>
+      </div>
+      <button class="btn-main" style="width:100%; background:#ef4444; margin-top:10px;" onclick="adminEndBroadcast()">إنهاء البث ✕</button>
+    </div>
+    <div id="bc-viewer-box" style="display:none; width:100%; max-width:420px;">
+      <div style="position:relative; background:#000; border-radius:14px; overflow:hidden; aspect-ratio:3/4;">
+        <video id="bc-remote-video" autoplay playsinline style="width:100%; height:100%; object-fit:cover;"></video>
+        <div id="bc-viewer-status" style="position:absolute; top:10px; right:10px; background:rgba(0,0,0,0.55); color:white; font-size:11px; padding:4px 8px; border-radius:6px;">⏳ جاري الاتصال بالبث...</div>
+      </div>
+      <button class="btn-main" style="width:100%; background:#64748b; margin-top:10px;" onclick="bcLeaveAsViewer()">خروج من البث ✕</button>
+    </div>
+  </div>
+
   <div id="exam-modal">
     <div class="modal-box" id="modal-box-inner">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; gap: 6px;">
@@ -1238,7 +1261,7 @@
       await updatePassword(u, newPass);
     };
 
-    window.APP_BUILD_VERSION = "2026-12-02T23:53:52Z";
+    window.APP_BUILD_VERSION = "2026-12-03T00:30:08Z";
     window.appDataLoaded = false;
     window.appData = window.appData || {};
     window.waitForAppData = function(timeoutMs = 8000) {
@@ -1926,6 +1949,195 @@
     }
     /* ======================= نهاية كود مكالمة الفيديو ======================= */
 
+    /* ======================= بث مباشر واحد لكل الطلبة (Admin → N طلاب) =======================
+       بدون أي سيرفر جديد: نفس فكرة المكالمة الفردية فوق، بس المعلم بيعمل اتصال WebRTC منفصل
+       مع كل طالب متابع لوحده (شبكة من اتصالات مباشرة Peer-to-Peer)، وفايربيز بيستخدم بس
+       كبريد لتبادل بيانات الاتصال لحظيًا زي بالظبط مكالمة الفيديو. مناسب لعدد متوسط من
+       المتابعين في نفس اللحظة (حوالي 15-20)؛ لو زاد العدد كتير جودة الصورة ممكن تقل لأن
+       جهاز المعلم نفسه هو اللي بيبعت نسخة من الفيديو لكل طالب لوحده. */
+    let hostBroadcast = null;   // { id, title, localStream, peers: Map(viewerKey -> {pc, unsub}), unsubViewers }
+    let viewerBroadcast = null; // { id, myKey, pc, unsub }
+    let knownLiveBroadcastId = null;
+
+    function genBroadcastId() { return 'bc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8); }
+
+    /* 📡 بتتنادى مرة واحدة بعد تسجيل الدخول - بتتابع لحظيًا هل فيه بث شغال دلوقتي ولا لأ */
+    function startBroadcastWatcher(myEmail) {
+      try {
+        window.dbOnValue(window.dbRef(window.db, 'liveBroadcast'), (snap) => {
+          const val = snap.exists() ? snap.val() : null;
+          const banner = document.getElementById('bc-banner');
+          if (!banner) return;
+          if (val && val.status === 'live' && val.from !== myEmail && !viewerBroadcast) {
+            knownLiveBroadcastId = val.id;
+            document.getElementById('bc-banner-title').innerText = val.title || 'بث المعلم';
+            banner.style.display = 'block';
+          } else if (!val || val.status !== 'live') {
+            knownLiveBroadcastId = null;
+            banner.style.display = 'none';
+            if (viewerBroadcast) bcLeaveAsViewer();   // البث خلص فجأة وأنا لسه متابع
+          } else {
+            banner.style.display = 'none';
+          }
+        });
+      } catch (e) { /* تجاهل */ }
+    }
+
+    /* 🔴 الأدمن: بدء بث مباشر لكل الطلبة */
+    async function adminStartBroadcast() {
+      const myEmail = localStorage.getItem('fahem_email');
+      if (!isAdminEmail(myEmail)) { alert('⚠️ البث المباشر متاح للأدمن بس'); return; }
+      if (hostBroadcast) { alert('⚠️ فيه بث شغال بالفعل'); return; }
+      const title = (document.getElementById('bc-title-input').value || '').trim() || 'بث مباشر';
+      const id = genBroadcastId();
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true }); }
+      catch (e) { alert('تعذر تشغيل الكاميرا/الميكروفون. تأكد من إذن الوصول.'); return; }
+
+      hostBroadcast = { id, title, localStream: stream, peers: new Map() };
+      try {
+        await window.dbSet(window.dbRef(window.db, 'broadcasts/' + id), { from: myEmail, title, status: 'live', createdAt: Date.now() });
+        await window.dbSet(window.dbRef(window.db, 'liveBroadcast'), { id, from: myEmail, title, status: 'live', startedAt: Date.now() });
+      } catch (e) {
+        alert('تعذر بدء البث، تأكد من الاتصال بالإنترنت');
+        try { stream.getTracks().forEach(t => t.stop()); } catch (x) {}
+        hostBroadcast = null;
+        return;
+      }
+
+      document.getElementById('bc-local-video').srcObject = stream;
+      document.getElementById('broadcast-modal').style.display = 'flex';
+      document.getElementById('bc-host-box').style.display = 'block';
+      document.getElementById('bc-viewer-box').style.display = 'none';
+
+      // بنتابع قسم الـ viewers لحظيًا: كل طالب جديد يدخل، نعمله اتصال منفصل ونرسله عرض (offer)
+      const viewersRef = window.dbRef(window.db, 'broadcasts/' + id + '/viewers');
+      hostBroadcast.unsubViewers = window.dbOnValue(viewersRef, async (snap) => {
+        if (!hostBroadcast) return;
+        const viewers = snap.exists() ? snap.val() : {};
+        document.getElementById('bc-viewer-count').innerText = '👁 ' + Object.keys(viewers).filter(k => viewers[k].status !== 'left').length + ' طالب متابع';
+        for (const key in viewers) {
+          const v = viewers[key];
+          if (v.status === 'left') { bcHostDropViewer(key); continue; }
+          if (!hostBroadcast.peers.has(key)) await bcHostConnectToViewer(id, key);
+          const peer = hostBroadcast.peers.get(key);
+          if (peer && v.answer && !peer.pc.currentRemoteDescription) {
+            await peer.pc.setRemoteDescription(new RTCSessionDescription(v.answer));
+          }
+          if (peer) {
+            const theirs = v.candidatesViewer || {};
+            for (const ck in theirs) {
+              if (peer.applied.has(ck)) continue;
+              peer.applied.add(ck);
+              try { await peer.pc.addIceCandidate(new RTCIceCandidate(theirs[ck])); } catch (e) {}
+            }
+          }
+        }
+      });
+    }
+
+    async function bcHostConnectToViewer(broadcastId, viewerKey) {
+      const pc = new RTCPeerConnection(RTC_ICE_CONFIG);
+      hostBroadcast.localStream.getTracks().forEach(t => pc.addTrack(t, hostBroadcast.localStream));
+      const viewerDocRef = window.dbRef(window.db, 'broadcasts/' + broadcastId + '/viewers/' + viewerKey);
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate) {
+          window.dbUpdate(window.dbRef(window.db, 'broadcasts/' + broadcastId + '/viewers/' + viewerKey + '/candidatesTeacher'), {
+            ['c_' + Date.now() + '_' + Math.floor(Math.random() * 10000)]: ev.candidate.toJSON()
+          }).catch(() => {});
+        }
+      };
+      hostBroadcast.peers.set(viewerKey, { pc, applied: new Set() });
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await window.dbUpdate(viewerDocRef, { offer: { type: offer.type, sdp: offer.sdp } });
+    }
+
+    function bcHostDropViewer(viewerKey) {
+      const peer = hostBroadcast && hostBroadcast.peers.get(viewerKey);
+      if (peer) { try { peer.pc.close(); } catch (e) {} hostBroadcast.peers.delete(viewerKey); }
+    }
+
+    async function adminEndBroadcast() {
+      if (!hostBroadcast) return;
+      const id = hostBroadcast.id;
+      if (hostBroadcast.unsubViewers) { try { hostBroadcast.unsubViewers(); } catch (e) {} }
+      hostBroadcast.peers.forEach(p => { try { p.pc.close(); } catch (e) {} });
+      try { hostBroadcast.localStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+      try { await window.dbUpdate(window.dbRef(window.db, 'broadcasts/' + id), { status: 'ended' }); } catch (e) {}
+      try { await window.dbRemove(window.dbRef(window.db, 'liveBroadcast')); } catch (e) {}
+      hostBroadcast = null;
+      document.getElementById('broadcast-modal').style.display = 'none';
+    }
+
+    /* 👁 الطالب: الانضمام للبث لما يدوس على البانر */
+    async function bcJoinAsViewer() {
+      if (viewerBroadcast || !knownLiveBroadcastId) return;
+      const myEmail = localStorage.getItem('fahem_email');
+      const myKey = safeSessionKey(myEmail);
+      const id = knownLiveBroadcastId;
+      viewerBroadcast = { id, myKey, pc: null };
+      document.getElementById('bc-banner').style.display = 'none';
+      document.getElementById('broadcast-modal').style.display = 'flex';
+      document.getElementById('bc-host-box').style.display = 'none';
+      document.getElementById('bc-viewer-box').style.display = 'block';
+      document.getElementById('bc-viewer-status').innerText = '⏳ جاري الاتصال بالبث...';
+
+      const pc = new RTCPeerConnection(RTC_ICE_CONFIG);
+      viewerBroadcast.pc = pc;
+      pc.ontrack = (ev) => {
+        const vid = document.getElementById('bc-remote-video');
+        if (vid && ev.streams && ev.streams[0]) vid.srcObject = ev.streams[0];
+        document.getElementById('bc-viewer-status').innerText = '🟢 متصل الآن';
+      };
+      const viewerDocRef = window.dbRef(window.db, 'broadcasts/' + id + '/viewers/' + myKey);
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate) {
+          window.dbUpdate(window.dbRef(window.db, 'broadcasts/' + id + '/viewers/' + myKey + '/candidatesViewer'), {
+            ['c_' + Date.now() + '_' + Math.floor(Math.random() * 10000)]: ev.candidate.toJSON()
+          }).catch(() => {});
+        }
+      };
+
+      try { await window.dbSet(viewerDocRef, { status: 'waiting', joinedAt: Date.now() }); }
+      catch (e) { alert('تعذر الاتصال بالبث'); bcLeaveAsViewer(); return; }
+
+      const appliedCandidates = new Set();
+      viewerBroadcast.unsub = window.dbOnValue(viewerDocRef, async (snap) => {
+        if (!viewerBroadcast) return;
+        const val = snap.val();
+        if (!val) return;
+        if (val.offer && !pc.currentRemoteDescription) {
+          await pc.setRemoteDescription(new RTCSessionDescription(val.offer));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          await window.dbUpdate(viewerDocRef, { answer: { type: answer.type, sdp: answer.sdp }, status: 'answered' });
+        }
+        const theirs = val.candidatesTeacher || {};
+        for (const key in theirs) {
+          if (appliedCandidates.has(key)) continue;
+          appliedCandidates.add(key);
+          try { await pc.addIceCandidate(new RTCIceCandidate(theirs[key])); } catch (e) {}
+        }
+      });
+    }
+
+    async function bcLeaveAsViewer() {
+      if (!viewerBroadcast) return;
+      const { id, myKey, unsub, pc } = viewerBroadcast;
+      if (unsub) { try { unsub(); } catch (e) {} }
+      if (pc) { try { pc.close(); } catch (e) {} }
+      try { await window.dbUpdate(window.dbRef(window.db, 'broadcasts/' + id + '/viewers/' + myKey), { status: 'left' }); } catch (e) {}
+      viewerBroadcast = null;
+      document.getElementById('broadcast-modal').style.display = 'none';
+      const vid = document.getElementById('bc-remote-video'); if (vid) vid.srcObject = null;
+    }
+    window.adminStartBroadcast = adminStartBroadcast;
+    window.adminEndBroadcast = adminEndBroadcast;
+    window.bcJoinAsViewer = bcJoinAsViewer;
+    window.bcLeaveAsViewer = bcLeaveAsViewer;
+    /* ======================= نهاية كود البث المباشر ======================= */
+
     /* 🆕 تنبيه فوري للأدمن (في متصفحه هو بس، ولازم يكون فاتح المنصة أو تاب مفتوح) لما طالب جديد يسجل */
     let knownStudentEmails = null;
     function checkForNewStudents() {
@@ -1970,6 +2182,7 @@
 
     /* 👣 بيتسجل مرة واحدة أول ما بيانات الجلسة الحقيقية تتحمل (أول فتح للمنصة في الجلسة دي) */
     window.onAuthReady = async function(email) {
+      try { startBroadcastWatcher(email); } catch(e) { console.warn(e); }
       try {
         if(isAdminEmail(email)) return; // مش محتاجين نتابع دخول الأدمن نفسه
         const u = (appData.registeredUsers || []).find(x => x.email === email);
