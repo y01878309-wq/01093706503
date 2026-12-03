@@ -1268,7 +1268,7 @@
       await updatePassword(u, newPass);
     };
 
-    window.APP_BUILD_VERSION = "2026-12-03T06:54:54Z";
+    window.APP_BUILD_VERSION = "2026-12-03T14:11:01Z";
     window.appDataLoaded = false;
     window.appData = window.appData || {};
     window.waitForAppData = function(timeoutMs = 8000) {
@@ -4968,7 +4968,9 @@ ${JSON.stringify(items)}`;
       const email = localStorage.getItem('fahem_email');
 
       gradeList(appData.videos).forEach(v => {
-        let vCont = v.isLocalFile ? `<video src="${v.content}" controls style="width:100%; height:100%; border-radius:10px;"></video>` : `<iframe src="${cleanYoutubeEmbedParams(v.content)}" allowfullscreen></iframe>`;
+        let _vSrc = v.isLocalFile ? (v.content || '') : cleanYoutubeEmbedParams(v.content);
+        let _vOk = /^(https?:\/\/|blob:|data:)/i.test(_vSrc || '');
+        let vCont = !_vOk ? `<div style="padding:16px;text-align:center;color:#b91c1c;font-size:13px;direction:rtl;">اللينك غير صالح (${escHtml(String(v.content||'فاضي').slice(0,80))}) — احذف الفيديو وأضفه تاني</div>` : (v.isLocalFile ? `<video src="${v.content}" controls style="width:100%; height:100%; border-radius:10px;"></video>` : `<iframe src="${_vSrc}" allowfullscreen></iframe>`);
         let deleteVideoBtn = isAdminEmail(email) ? `<button class="btn-danger-sm" onclick="deleteVideo('${v.id}')" style="margin-top:6px;">حذف الفيديو 🗑️</button>` : '';
 
         container.innerHTML += `
