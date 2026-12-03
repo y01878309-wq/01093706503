@@ -1261,7 +1261,7 @@
       await updatePassword(u, newPass);
     };
 
-    window.APP_BUILD_VERSION = "2026-12-03T00:30:08Z";
+    window.APP_BUILD_VERSION = "2026-12-03T06:18:25Z";
     window.appDataLoaded = false;
     window.appData = window.appData || {};
     window.waitForAppData = function(timeoutMs = 8000) {
@@ -1352,11 +1352,21 @@
     // كل فترة بنتأكد إن النسخة اللي شغالة فعلاً هي أحدث نسخة منشورة، ولو فيه نسخة جديدة
     // بنعمل تحديث تلقائي للصفحة (غير وقت الامتحان عشان منقطعش على الطالب).
     async function checkForNewVersion() {
-      // 🛑 معطّلة مؤقتاً بطلب الأدمن: كانت بتعمل تحديث تلقائي للصفحة، وده سبب حلقة تحميل
-      // لا نهائية جوه تطبيق الـ APK (على الأغلب بسبب تخزين مؤقت قديم للصفحة جوه التطبيق نفسه).
-      // التطبيق الأساسي (المتصفح) مفيهوش المشكلة دي، بس هنسيبها معطلة للكل لحد ما نعيد تصميمها
-      // بشكل آمن (مثلاً: تنبيه بسيط من غير إجبار على تحديث الصفحة).
-      return;
+      // ✅ نسخة آمنة: مفيش أي تحديث أو إعادة تحميل تلقائي (ده اللي كان بيعمل حلقة لا نهائية جوه الـ APK).
+      // بنعرض بس شريط صغير "فيه تحديث جديد"، والصفحة مبتتغيرش غير لما الطالب/الأدمن يدوس عليه بنفسه.
+      try {
+        const r = await fetch('/version.json?t=' + Date.now(), { cache: 'no-store' });
+        if(!r.ok) return;
+        const j = await r.json();
+        if(!j || !j.v || j.v === window.APP_BUILD_VERSION) return;
+        if(document.getElementById('update-banner')) return;
+        const b = document.createElement('div');
+        b.id = 'update-banner';
+        b.style.cssText = 'position:fixed; left:12px; right:12px; bottom:76px; z-index:99997; background:#0284c7; color:white; text-align:center; padding:10px; border-radius:10px; font-size:13px; font-weight:bold; box-shadow:0 4px 14px rgba(0,0,0,0.3); cursor:pointer;';
+        b.innerText = '🔄 فيه تحديث جديد للمنصة — دوس هنا عشان تحدّث';
+        b.onclick = () => { window.location.href = window.location.pathname + '?v=' + encodeURIComponent(j.v); };
+        document.body.appendChild(b);
+      } catch(e) { /* من غير نت: نتجاهل */ }
     }
     window.checkForNewVersion = checkForNewVersion;
 
