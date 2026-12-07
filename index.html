@@ -1403,6 +1403,7 @@
           return;
         }
         if(u.email === ADMIN_EMAIL_FB || (window.isAdminEmail && window.isAdminEmail(u.email))) {
+          if(Array.isArray(window.appData.activityLog)) window.appData.activityLog = window.appData.activityLog.slice().sort((a, b) => ((b && b.ts) || 0) - ((a && a.ts) || 0)).slice(0, 500);
           await set(ref(db, 'appData'), window.appData);
           return;
         }
@@ -1426,6 +1427,8 @@
           const serverSet = new Set(serverArr.map(x => JSON.stringify(x)));
           const newOnes = localArr.filter(x => !serverSet.has(JSON.stringify(x)));
           payload[k] = serverArr.concat(newOnes);
+          // سجل النشاط: الأحدث أولاً وبحد أقصى 500 حركة (كان بيكبر من غير حد وبيتحط الجديد في الآخر)
+          if(k === 'activityLog') payload[k] = payload[k].slice().sort((a, b) => ((b && b.ts) || 0) - ((a && a.ts) || 0)).slice(0, 500);
           window.appData[k] = payload[k];
         });
 
@@ -4139,7 +4142,7 @@ ${JSON.stringify(items)}`;
         time: new Date().toLocaleString('ar-EG'),
         ts: Date.now()
       });
-      if(appData.activityLog.length > 300) appData.activityLog.length = 300;
+      if(appData.activityLog.length > 500) appData.activityLog.length = 500;
       if(window.saveDatatoFirebase) window.saveDatatoFirebase();
     }
 
@@ -4150,7 +4153,7 @@ ${JSON.stringify(items)}`;
       document.getElementById('modal-title').innerText = "📋 سجل نشاط الطلاب (آخر الحركات)";
       document.getElementById('submit-exam-btn').style.display = 'none';
 
-      const log = gradeByEmail(appData.activityLog || []);
+      const log = gradeByEmail((appData.activityLog || []).slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)));
       let html = `<div style="font-size:11px; color:#64748b; margin-bottom:10px;">آخر ${Math.min(log.length, 150)} حركة، الأحدث فوق. بيتحدّث تلقائياً.</div>`;
 
       if(log.length === 0) {
@@ -4910,6 +4913,26 @@ ${JSON.stringify(items)}`;
               <button class="btn-details" onclick="openExamResultDetails('${emailTarget}', ${idx})">عرض إجاباته 🔍</button>
             </div>
           `;
+        });
+      }
+
+      // 🕒 تقرير نشاط الطالب: كل حركاته بتوقيتها + ملخص
+      const myActs = (appData.activityLog || []).filter(a => a && a.email === emailTarget).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      const cnt = (act) => myActs.filter(a => a.action === act).length;
+      html += `<div style="font-size:12px; font-weight:bold; color:#0891b2; margin:14px 0 6px; text-align:right;">🕒 تقرير نشاط الطالب (${myActs.length} حركة):</div>`;
+      if(myActs.length === 0) {
+        html += `<p style="font-size:11px; color:#64748b; text-align:right;">لا يوجد نشاط مسجل لهذا الطالب.</p>`;
+      } else {
+        html += `<div style="background:#ecfeff; border:1px solid #67e8f9; padding:8px 10px; border-radius:8px; margin-bottom:8px; font-size:11px; text-align:right; color:#155e75;">
+          <div>⏱ آخر نشاط: ${myActs[0].time}</div>
+          <div>📂 فتح أقسام: ${cnt('فتح قسم')} | 📝 دخل امتحان: ${cnt('دخل امتحان')} | ✅ سلّم امتحان: ${cnt('سلّم امتحان')}</div>
+        </div>`;
+        myActs.slice(0, 100).forEach(item => {
+          html += `
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; padding:6px 10px; border-radius:8px; margin-bottom:5px; text-align:right;">
+              <div style="font-size:12px; font-weight:bold; color:#0284c7;">${escHtml(item.action)}${item.detail ? ` <span style="color:#334155; font-weight:normal;">— ${escHtml(item.detail)}</span>` : ''}</div>
+              <div style="font-size:10px; color:#94a3b8;">⏰ ${item.time}</div>
+            </div>`;
         });
       }
 
