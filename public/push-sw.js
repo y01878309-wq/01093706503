@@ -1,4 +1,4 @@
-/* 🔔 Service Worker لإشعارات منصة فاهم - بيشتغل حتى لو التطبيق قافل خالص */
+/* 🔔 Service Worker لإشعارات منصة SCIENCE - بيشتغل حتى لو التطبيق قافل خالص */
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -8,10 +8,10 @@ self.addEventListener('push', function (event) {
   try {
     data = event.data ? event.data.json() : {};
   } catch (e) {
-    data = { title: 'منصة فاهم التعليمية', body: event.data ? event.data.text() : '' };
+    data = { title: 'منصة SCIENCE التعليمية', body: event.data ? event.data.text() : '' };
   }
 
-  const title = data.title || 'منصة فاهم التعليمية';
+  const title = data.title || 'منصة SCIENCE التعليمية';
   const extra = data.data || {};
   const options = {
     body: data.body || '',
