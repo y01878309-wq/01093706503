@@ -1264,7 +1264,7 @@
       await updatePassword(u, newPass);
     };
 
-    window.APP_BUILD_VERSION = "2026-12-07T20:10:05Z";
+    window.APP_BUILD_VERSION = "2026-12-07T20:11:06Z";
     window.appDataLoaded = false;
     window.appData = window.appData || {};
     window.waitForAppData = function(timeoutMs = 8000) {
@@ -1327,7 +1327,10 @@
 
     async function fetchAppDataOnce(userEmail) {
       try {
+        const _t0 = Date.now();
         const snapshot = await get(ref(db, 'appData'));
+        // لو فيه حفظ حصل بعد ما الطلب ده بدأ، النتيجة قديمة - نتجاهلها عشان متمسحش تعديل لسه محفوظ
+        if(window.__lastSaveAt && window.__lastSaveAt >= _t0 && window.appDataLoaded) return;
         applyAppDataSnapshot(snapshot.exists() ? snapshot.val() : null, userEmail);
       } catch (err) {
         console.error("تعذر قراءة البيانات:", err);
@@ -1400,7 +1403,11 @@
         }
         if(u.email === ADMIN_EMAIL_FB || (window.isAdminEmail && window.isAdminEmail(u.email))) {
           if(Array.isArray(window.appData.activityLog)) window.appData.activityLog = window.appData.activityLog.slice().sort((a, b) => ((b && b.ts) || 0) - ((a && a.ts) || 0)).slice(0, 500);
-          await set(ref(db, 'appData'), window.appData);
+          // ⚠️ بنكتب كل المفاتيح ما عدا coAdmins (الأدمن المساعدين) - عشان نسخة محلية قديمة متمسحش الأدمن اللي اتضاف (وده كان سبب اختفاءه)
+          const _full = Object.assign({}, window.appData); delete _full.coAdmins;
+          window.__lastSaveAt = Date.now();
+          await update(ref(db, 'appData'), _full);
+          window.__lastSaveAt = Date.now();
           return;
         }
 
@@ -1494,7 +1501,13 @@
       if(email === ADMIN_EMAIL) { alert('ده إيميلك انت أصلاً.'); return; }
       if(!appData.coAdmins) appData.coAdmins = {};
       appData.coAdmins[safeAdminKey(email)] = email;
-      if(window.saveDatatoFirebase) await window.saveDatatoFirebase();
+      try {
+        await window.dbSet(window.dbRef(window.db, 'appData/coAdmins/' + safeAdminKey(email)), email);
+      } catch(e) {
+        delete appData.coAdmins[safeAdminKey(email)];
+        alert('❌ مش قادر أحفظ الأدمن: ' + ((e && e.message) || e) + '\nغالباً قواعد Firebase مانعة الكتابة.');
+        return;
+      }
       input.value = '';
       alert('تمام ✅ لازم الشخص ده يعمل "إنشاء حساب جديد" بنفس الإيميل ده الأول (لو مسجّلش قبل كده)، وبعدها هيدخل كأدمن مساعد.');
       renderAdminCoAdminsList();
@@ -1506,7 +1519,8 @@
       if(!appData.coAdmins) return;
       if(!confirm('متأكد عايز تشيل صلاحية الأدمن من الشخص ده؟')) return;
       delete appData.coAdmins[keySafe];
-      if(window.saveDatatoFirebase) await window.saveDatatoFirebase();
+      try { await window.dbRemove(window.dbRef(window.db, 'appData/coAdmins/' + keySafe)); }
+      catch(e) { alert('❌ مش قادر أشيل الأدمن: ' + ((e && e.message) || e)); }
       renderAdminCoAdminsList();
     }
 
