@@ -15,8 +15,8 @@ self.addEventListener('push', function (event) {
   const extra = data.data || {};
   const options = {
     body: data.body || '',
-    icon: '/youssef-photo-2026.jpg',
-    badge: '/youssef-photo-2026.jpg',
+    icon: '/science-logo.jpg',
+    badge: '/science-logo.jpg',
     dir: 'rtl',
     lang: 'ar',
     data: { url: data.url || '/', extra }

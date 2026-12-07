@@ -663,7 +663,7 @@
     <div class="intro-rays" id="intro-rays"></div>
 
     <div class="intro-stage1" id="intro-stage1">
-      <img src="1790892487258.jpg" alt="منصة SCIENCE" class="intro-logo-img" id="intro-logo-img">
+      <img src="science-logo.jpg" alt="منصة SCIENCE" class="intro-logo-img" id="intro-logo-img">
       <div class="intro-brand-text" id="intro-brand-text">
         <h1>منصة SCIENCE</h1>
         <p>Youseeffarag</p>
@@ -672,9 +672,9 @@
 
     <div class="intro-stage2" id="intro-stage2">
       <div class="intro-avatar-ring">
-        <img src="youssef-photo-2026.jpg" alt="Youseeffarag" class="intro-avatar-img">
+        <img src="science-logo.jpg" alt="SCIENCE" class="intro-avatar-img">
       </div>
-      <div class="intro-name">Youseeffarag</div>
+      <div class="intro-name">SCIENCE</div>
       <div class="intro-role">منصة SCIENCE التعليمية</div>
       <div class="intro-greeting" id="intro-greeting"></div>
       <div class="intro-tap-hint" id="intro-tap-hint">اضغط في أي مكان للمتابعة</div>
@@ -701,7 +701,7 @@
   <div id="auth-screen-container">
     <div class="login-card">
       <div id="pane-login" class="auth-screen-pane active">
-        <div class="login-hero-image-container"><img src="youssef-photo-2026.jpg" alt="SCIENCE"></div>
+        <div class="login-hero-image-container"><img src="science-logo.jpg" alt="SCIENCE"></div>
         <h2 style="margin-bottom: 5px; font-size: 20px;">تسجيل الدخول - منصة SCIENCE</h2>
         <p style="color: #94a3b8; font-size: 12px; margin-bottom: 20px;">🛡️</p>
 
@@ -733,7 +733,7 @@
       </div>
 
       <div id="pane-phone" class="auth-screen-pane">
-        <div class="login-hero-image-container"><img src="youssef-photo-2026.jpg" alt="SCIENCE"></div>
+        <div class="login-hero-image-container"><img src="science-logo.jpg" alt="SCIENCE"></div>
         <h2 style="margin-bottom: 5px; font-size: 18px;">رقم الهاتف</h2>
         <p style="color: #94a3b8; font-size: 11px; margin-bottom: 20px;">أدخل رقم هاتفك لحفظه بشكل دائم سحابياً.</p>
         <div class="input-wrapper">
@@ -1268,7 +1268,7 @@
       await updatePassword(u, newPass);
     };
 
-    window.APP_BUILD_VERSION = "2026-12-07T20:02:58Z";
+    window.APP_BUILD_VERSION = "2026-12-07T20:03:18Z";
     window.appDataLoaded = false;
     window.appData = window.appData || {};
     window.waitForAppData = function(timeoutMs = 8000) {
@@ -1687,7 +1687,7 @@
     /* إشعار محلي بسيط (بيظهر بس لو التبويب/التطبيق مفتوح عندك إنت) - مستخدم لتنبيهات الأدمن الداخلية فقط */
     function sendPushNotification(title, body) {
       if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification(title, { body: body, icon: '1790892487258.jpg' });
+        new Notification(title, { body: body, icon: 'science-logo.jpg' });
       }
     }
 
