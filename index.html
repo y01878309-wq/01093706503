@@ -908,10 +908,16 @@
         <select class="auth-input grade-select" id="new-video-grade" style="background: white; color: #1e293b; margin-bottom: 6px; padding-left: 8px; font-size: 12px;"></select>
         <input type="text" id="new-video-title" class="auth-input" placeholder="اسم الفيديو..." style="background: #f8fafc; color: #1e293b; margin-bottom: 6px; padding-left: 12px; font-size: 12px;">
         <input type="text" id="new-video-link" class="auth-input" placeholder="رابط يوتيوب أو تليجرام..." style="background: #f8fafc; color: #1e293b; margin-bottom: 6px; padding-left: 12px; font-size: 12px;">
+        <input type="number" id="new-video-price" min="0" inputmode="numeric" class="auth-input" placeholder="💰 سعر الفيديو بالجنيه (سيبه فاضي = مجاني)" style="background: #fffbeb; color: #1e293b; margin-bottom: 6px; padding-left: 12px; font-size: 12px;">
         <div style="font-size: 11px; color: #64748b; margin-bottom: 4px;">أو اختر فيديو مباشر من جهازك:</div>
         <input type="file" id="new-video-file" accept="video/*" class="auth-input" style="background: #f8fafc; color: #1e293b; margin-bottom: 6px; padding-left: 12px; font-size: 11px;">
         <div id="upload-progress-wrap" style="display:none; background:#e2e8f0; border-radius:10px; height:22px; margin:0 0 8px; position:relative; overflow:hidden;"><div class="up-fill" style="background:linear-gradient(90deg,#0284c7,#22c55e); height:100%; width:0%; transition:width .2s;"></div><div class="up-text" style="position:absolute; inset:0; text-align:center; font-size:12px; font-weight:bold; line-height:22px; color:#0f172a;">0%</div></div>
         <button class="btn-main" onclick="addVideo()" style="width: 100%; background: #0284c7;">إضافة الفيديو للمنصة 🎥</button>
+        <button class="btn-main" onclick="editPayInfo()" style="width: 100%; background: #b45309; margin-top: 6px; font-size: 12px;">💳 تعديل بيانات الدفع (تظهر للطالب)</button>
+      </div>
+      <div style="background: #fffbeb; padding: 10px; border-radius: 10px; margin-bottom: 12px; border: 1px solid #fcd34d;">
+        <div style="font-size: 11px; font-weight: bold; color: #92400e; margin-bottom: 6px;">💰 طلبات فتح الفيديوهات المدفوعة <button onclick="loadUnlockRequests(true)" style="float:left; font-size:10px; border:1px solid #fcd34d; background:white; border-radius:6px; padding:1px 6px;">🔄 تحديث</button></div>
+        <div id="unlock-requests-box" style="font-size:12px; color:#475569;">لا توجد طلبات.</div>
       </div>
 
       <div style="background: white; padding: 10px; border-radius: 10px; margin-bottom: 12px; border: 1px solid #cbd5e1;">
@@ -1250,6 +1256,7 @@
     window.dbRemove = remove;
 
     const auth = getAuth(app);
+    window.fbUid = () => (auth.currentUser ? auth.currentUser.uid : null);
     const ADMIN_EMAIL_FB = "y01878309@gmail.com";
 
     /* 🔐 دوال الدخول الآمن (Firebase Authentication) */
@@ -1264,7 +1271,7 @@
       await updatePassword(u, newPass);
     };
 
-    window.APP_BUILD_VERSION = "2026-12-07T20:11:06Z";
+    window.APP_BUILD_VERSION = "2026-12-07T21:35:27Z";
     window.appDataLoaded = false;
     window.appData = window.appData || {};
     window.waitForAppData = function(timeoutMs = 8000) {
@@ -4025,6 +4032,121 @@ ${JSON.stringify(items)}`;
       return base + '?rel=0&modestbranding=1&iv_load_policy=3';
     }
 
+    /* 💰 فيديوهات بفلوس
+       - الفيديو المجاني: زي ما هو. المدفوع: اللينك بيتخزن في مسار منفصل paid/{id} (مش جوه appData)،
+         والطالب بيقراه بس لو الأدمن فتحه له (unlocks/{uid}/{id}). الحماية الحقيقية بتتفعّل بقواعد Firebase (PAID_VIDEOS_RULES.md).
+       - الفتح: الطالب بيحوّل ويبعت طلب، والأدمن بيوافق من لوحة الأدمن. */
+    window.PAID = { urls: {}, req: {}, last: {}, reqAt: 0 };
+    function videoPrice(v) { const n = Number(v && v.price); return n > 0 ? Math.round(n) : 0; }
+    function parseVideoPrice() { const el = document.getElementById('new-video-price'); const n = el ? Number(el.value) : 0; return n > 0 ? Math.round(n) : 0; }
+    function pRef(path) { return window.dbRef(window.db, path); }
+
+    async function pushVideoEntry(entry, url) {
+      if(!appData.videos) appData.videos = [];
+      const price = parseVideoPrice();
+      if(price > 0) {
+        entry.price = price; entry.content = '';
+        await window.dbSet(pRef('paid/' + entry.id), url); // لو القواعد مانعة هيرمي خطأ ومش هيتضاف فيديو بلينك مكشوف
+        window.PAID.urls[entry.id] = url;
+      } else {
+        entry.content = url;
+      }
+      appData.videos.push(entry);
+    }
+
+    function lockedVideoHtml(v, price) {
+      const st = window.PAID.req[v.id];
+      let action;
+      if(st === 'pending') action = '<div style="color:#b45309; font-weight:bold;">⏳ طلبك قيد المراجعة، هيتفتح الفيديو أول ما الأدمن يوافق.</div>';
+      else action = (st === 'rejected' ? '<div style="color:#b91c1c; margin-bottom:6px;">❌ الطلب السابق اترفض، تقدر تبعت طلب جديد.</div>' : '') +
+        `<button class="btn-main" onclick="requestUnlock('${v.id}')" style="background:#b45309; padding:8px 16px; font-size:13px;">🔓 طلب فتح الفيديو (${price} جنيه)</button>`;
+      return `<div style="padding:18px 12px; text-align:center; background:#fffbeb; color:#92400e; font-size:13px; direction:rtl;">
+        <div style="font-size:30px;">🔒</div><div style="font-weight:bold; margin:4px 0 8px;">فيديو مدفوع — ${price} جنيه</div>${action}</div>`;
+    }
+
+    async function paidRefresh() {
+      const uid = window.fbUid && window.fbUid(); if(!uid) return;
+      const vids = (appData.videos || []).filter(v => videoPrice(v));
+      if(!vids.length) return;
+      const email = localStorage.getItem('fahem_email'); const adm = isAdminEmail(email);
+      let changed = false;
+      for(const v of vids) {
+        if(window.PAID.urls[v.id]) continue;
+        if(Date.now() - (window.PAID.last[v.id] || 0) < 20000) continue; // مش بنسأل Firebase كل مرة
+        window.PAID.last[v.id] = Date.now();
+        try {
+          let ok = adm;
+          if(!ok) { const u = await window.dbGet(pRef('unlocks/' + uid + '/' + v.id)); ok = u.exists() && u.val() === true; }
+          if(ok) {
+            const l = await window.dbGet(pRef('paid/' + v.id));
+            if(l.exists() && l.val()) { window.PAID.urls[v.id] = String(l.val()); changed = true; }
+          } else {
+            const q = await window.dbGet(pRef('unlockRequests/' + v.id + '_' + uid));
+            const st = q.exists() ? (q.val().status || 'pending') : '';
+            if(st !== window.PAID.req[v.id]) { window.PAID.req[v.id] = st; changed = true; }
+          }
+        } catch(e) { /* مش مفتوح أو القواعد مانعة القراءة */ }
+      }
+      if(changed && !window.isInsideExam) renderVideos();
+    }
+
+    function editPayInfo() {
+      if(!isAdminEmail(localStorage.getItem('fahem_email'))) return;
+      const cur = appData.payInfo || '';
+      const t = prompt('اكتب بيانات الدفع اللي هتظهر للطالب (مثال: حوّل على فودافون كاش 01202882754 وابعت رقم العملية):', cur);
+      if(t === null) return;
+      appData.payInfo = t.trim().slice(0, 300);
+      if(window.saveDatatoFirebase) window.saveDatatoFirebase();
+      alert('تم حفظ بيانات الدفع ✅');
+    }
+
+    async function requestUnlock(vid) {
+      const uid = window.fbUid && window.fbUid(); const email = localStorage.getItem('fahem_email');
+      const v = (appData.videos || []).find(x => x.id === vid); if(!uid || !v) return;
+      const info = appData.payInfo || 'ادفع سعر الفيديو بالطريقة اللي المعلمة حددتها.';
+      const note = prompt(info + '\n\nبعد التحويل اكتب رقم الموبايل أو رقم العملية اللي حوّلت منها:');
+      if(note === null) return;
+      if(!note.trim()) { alert('اكتب رقم الموبايل أو رقم العملية عشان نراجع الدفع.'); return; }
+      try {
+        await window.dbSet(pRef('unlockRequests/' + vid + '_' + uid), { uid: uid, email: email, vid: vid, title: v.title, price: videoPrice(v), note: note.trim().slice(0, 100), at: Date.now(), status: 'pending' });
+        window.PAID.req[vid] = 'pending';
+        renderVideos();
+        alert('تم إرسال طلبك ✅ هيتفتح الفيديو أول ما الأدمن يراجع الدفع.');
+      } catch(e) { alert('❌ تعذر إرسال الطلب: ' + ((e && e.message) || e)); }
+    }
+
+    async function loadUnlockRequests(force) {
+      const box = document.getElementById('unlock-requests-box');
+      if(!box || !isAdminEmail(localStorage.getItem('fahem_email'))) return;
+      if(!force && Date.now() - window.PAID.reqAt < 15000) return;
+      window.PAID.reqAt = Date.now();
+      try {
+        const snap = await window.dbGet(pRef('unlockRequests'));
+        const all = snap.exists() ? Object.entries(snap.val()).map(([k, x]) => Object.assign({ key: k }, x)) : [];
+        const pend = all.filter(x => x.status === 'pending').sort((a, b) => (b.at || 0) - (a.at || 0));
+        const done = all.filter(x => x.status !== 'pending').sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 15);
+        const row = (x, actions) => `<div style="background:white; border:1px solid #e2e8f0; border-radius:8px; padding:7px 9px; margin-bottom:5px;">
+            <div style="font-weight:bold;">${escHtml(x.email || '')}</div>
+            <div>🎥 ${escHtml(x.title || '')} — <b>${escHtml(String(x.price || ''))} جنيه</b></div>
+            <div style="font-size:11px; color:#64748b;">📝 ${escHtml(x.note || '')} | ${new Date(x.at || 0).toLocaleString('ar-EG')}</div>${actions}</div>`;
+        let h = pend.length ? '' : '<div>لا توجد طلبات جديدة.</div>';
+        pend.forEach(x => { h += row(x, `<div style="margin-top:5px;"><button class="btn-main" style="background:#16a34a; padding:4px 12px; font-size:12px;" onclick="decideUnlock('${x.key}', true)">✅ موافقة وفتح</button> <button class="btn-danger-sm" onclick="decideUnlock('${x.key}', false)">❌ رفض</button></div>`); });
+        if(done.length) { h += '<div style="font-size:11px; font-weight:bold; margin:8px 0 4px;">آخر القرارات:</div>'; done.forEach(x => { h += row(x, `<div style="font-size:11px;">${x.status === 'approved' ? '✅ تمت الموافقة' : '❌ مرفوض'}</div>`); }); }
+        box.innerHTML = h;
+      } catch(e) { box.innerHTML = '<div style="color:#b91c1c;">تعذر تحميل الطلبات: ' + escHtml((e && e.message) || String(e)) + '</div>'; }
+    }
+
+    async function decideUnlock(key, ok) {
+      if(!isAdminEmail(localStorage.getItem('fahem_email'))) return;
+      try {
+        const snap = await window.dbGet(pRef('unlockRequests/' + key)); if(!snap.exists()) return;
+        const x = snap.val();
+        if(ok) await window.dbSet(pRef('unlocks/' + x.uid + '/' + x.vid), true);
+        await window.dbUpdate(pRef('unlockRequests/' + key), { status: ok ? 'approved' : 'rejected', decidedAt: Date.now() });
+        loadUnlockRequests(true);
+      } catch(e) { alert('❌ تعذر تنفيذ القرار: ' + ((e && e.message) || e)); }
+    }
+
     async function addVideo() {
       const title = document.getElementById('new-video-title').value.trim();
       let link = document.getElementById('new-video-link').value.trim();
@@ -4053,11 +4175,12 @@ ${JSON.stringify(items)}`;
           });
           if(!data.secure_url) { alert('حصل خطأ أثناء رفع الفيديو. تأكد من اتصال النت وحاول تاني.'); return; }
 
-          appData.videos.push({ grade: gradeVal('new-video-grade'), id: 'vid_' + Date.now(), title: title, content: data.secure_url, isLocalFile: true });
+          await pushVideoEntry({ grade: gradeVal('new-video-grade'), id: 'vid_' + Date.now(), title: title, isLocalFile: true }, data.secure_url);
           if(window.saveDatatoFirebase) await window.saveDatatoFirebase();
           renderAll();
           document.getElementById('new-video-title').value = '';
           fileInput.value = '';
+          { const _pi = document.getElementById('new-video-price'); if(_pi) _pi.value = ''; }
           broadcastRealPush('فيديو جديد 🎥', `نشرت المس haidyabdelrazek فيديو جديداً: (${title})`);
           alert('تم رفع الفيديو بنجاح! 🎥');
         } catch(e) {
@@ -4069,7 +4192,7 @@ ${JSON.stringify(items)}`;
         }
       } else if(link) {
         let embedLink = toYoutubeEmbedUrl(link);
-        appData.videos.push({ grade: gradeVal('new-video-grade'), id: 'vid_' + Date.now(), title: title, content: embedLink, isLocalFile: false });
+        await pushVideoEntry({ grade: gradeVal('new-video-grade'), id: 'vid_' + Date.now(), title: title, isLocalFile: false }, embedLink);
         if(window.saveDatatoFirebase) await window.saveDatatoFirebase();
         renderAll();
         broadcastRealPush('فيديو جديد 🎥', `نشرت المس haidyabdelrazek فيديو جديداً: (${title})`);
@@ -4080,6 +4203,7 @@ ${JSON.stringify(items)}`;
     async function deleteVideo(videoId) {
       if(!confirm("هل أنت تأكد من رغبتك في حذف هذا الفيديو نهائياً؟")) return;
       appData.videos = (appData.videos || []).filter(v => v.id !== videoId);
+      try { await window.dbRemove(window.dbRef(window.db, 'paid/' + videoId)); } catch(e) { /* مش فيديو مدفوع أو مفيش صلاحية */ }
       if(window.saveDatatoFirebase) await window.saveDatatoFirebase();
       renderAll();
       alert('تم مسح الفيديو بنجاح! 🗑️');
@@ -5009,16 +5133,23 @@ ${JSON.stringify(items)}`;
 
       const email = localStorage.getItem('fahem_email');
 
+      paidRefresh();
+      if(isAdminEmail(email)) loadUnlockRequests();
+
       gradeList(appData.videos).forEach(v => {
-        let _vSrc = v.isLocalFile ? (v.content || '') : cleanYoutubeEmbedParams(v.content);
+        const _price = videoPrice(v);
+        const _paidSrc = _price ? (window.PAID.urls[v.id] || '') : '';
+        const _content = _price ? _paidSrc : v.content;
+        let _vSrc = v.isLocalFile ? (_content || '') : cleanYoutubeEmbedParams(_content);
         let _vOk = /^(https?:\/\/|blob:|data:)/i.test(_vSrc || '');
         let vCont = !_vOk ? `<div style="padding:16px;text-align:center;color:#b91c1c;font-size:13px;direction:rtl;">اللينك غير صالح (${escHtml(String(v.content||'فاضي').slice(0,80))}) — احذف الفيديو وأضفه تاني</div>` : (v.isLocalFile ? `<video src="${v.content}" controls style="width:100%; height:100%; border-radius:10px;"></video>` : `<iframe src="${_vSrc}" allowfullscreen></iframe>`);
+        if(_price && !_paidSrc) vCont = lockedVideoHtml(v, _price);
         let deleteVideoBtn = isAdminEmail(email) ? `<button class="btn-danger-sm" onclick="deleteVideo('${v.id}')" style="margin-top:6px;">حذف الفيديو 🗑️</button>` : '';
 
         container.innerHTML += `
           <div class="card-item">
             <div class="card-row">
-              <div class="card-title">${escHtml(v.title)}</div>
+              <div class="card-title">${escHtml(v.title)}${_price ? ` <span style="font-size:11px; color:#b45309; background:#fef3c7; border-radius:6px; padding:1px 6px;">💰 ${_price} جنيه</span>` : ''}</div>
             </div>
             <div class="media-preview-container">${vCont}</div>
             ${deleteVideoBtn}
