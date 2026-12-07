@@ -1264,7 +1264,7 @@
       await updatePassword(u, newPass);
     };
 
-    window.APP_BUILD_VERSION = "2026-12-07T20:08:23Z";
+    window.APP_BUILD_VERSION = "2026-12-07T20:10:05Z";
     window.appDataLoaded = false;
     window.appData = window.appData || {};
     window.waitForAppData = function(timeoutMs = 8000) {
@@ -2981,6 +2981,37 @@
       }
     }
 
+    /* 👑 بيطبّق واجهة الأدمن/الطالب حسب الصلاحية الحالية. بيتنادى من setupSession ومن renderAll، فأي أدمن جديد (أو متأخر تحميل بياناته) يظهر له من غير خروج ودخول */
+    function applyRoleUI(email) {
+      const currentDisplayName = getUserDisplayName(email);
+      document.getElementById('welcome-user-name').innerText = `👋 مرحباً، ${isAdminEmail(email) ? (currentDisplayName + ' (أدمن)') : currentDisplayName}`;
+
+      if(isAdminEmail(email)) {
+        document.getElementById('admin-panel-box').style.display = 'block';
+        document.getElementById('role-badge').style.display = 'block';
+        document.getElementById('admin-stats-box').style.display = 'grid';
+        const statsCard = document.getElementById('stat-students-card');
+        if(statsCard) statsCard.style.display = '';
+        const pdfCard = document.getElementById('stat-pdf-card'); if(pdfCard) pdfCard.style.display = 'none';
+        document.getElementById('admin-rank-manage-btn').style.display = 'block';
+        document.getElementById('external-alert-bar-div').style.display = 'none'; // 🔕 اتشال، الإشعارات الفورية بقت كافية
+        const coAdminBox = document.getElementById('co-admin-box');
+        if(coAdminBox) {
+          coAdminBox.style.display = (email === ADMIN_EMAIL) ? 'block' : 'none';
+          if(email === ADMIN_EMAIL) renderAdminCoAdminsList();
+        }
+      } else {
+        document.getElementById('admin-panel-box').style.display = 'none';
+        document.getElementById('role-badge').style.display = 'none';
+        document.getElementById('admin-stats-box').style.display = 'grid';
+        const statsCard = document.getElementById('stat-students-card');
+        if(statsCard) statsCard.style.display = 'none'; // 👑 عدد الطلاب المسجلين يظهر للأدمن فقط
+        const pdfCard = document.getElementById('stat-pdf-card'); if(pdfCard) pdfCard.style.display = '';
+        document.getElementById('admin-rank-manage-btn').style.display = 'none';
+        document.getElementById('external-alert-bar-div').style.display = 'none'; // 🔕 اتشال، الإشعارات الفورية بقت كافية
+      }
+    }
+
     function setupSession(email) {
       if(appData.blockedUsers && appData.blockedUsers.includes(email) && !isAdminEmail(email)) {
         alert('❌ تم حظر هذا الحساب بقرار من الأدمن!');
@@ -2999,30 +3030,7 @@
       document.getElementById('profile-email-display').innerText = email;
       document.getElementById('profile-name-header').innerText = currentDisplayName;
       document.getElementById('profile-avatar-letter').innerText = currentDisplayName.charAt(0).toUpperCase();
-      document.getElementById('welcome-user-name').innerText = `👋 مرحباً، ${isAdminEmail(email) ? (currentDisplayName + ' (أدمن)') : currentDisplayName}`;
-
-      if(isAdminEmail(email)) {
-        document.getElementById('admin-panel-box').style.display = 'block';
-        document.getElementById('role-badge').style.display = 'block';
-        document.getElementById('admin-stats-box').style.display = 'grid';
-        const statsCard = document.getElementById('stat-students-card');
-        if(statsCard) statsCard.style.display = '';
-        const pdfCard = document.getElementById('stat-pdf-card'); if(pdfCard) pdfCard.style.display = 'none';
-        document.getElementById('admin-rank-manage-btn').style.display = 'block';
-        document.getElementById('external-alert-bar-div').style.display = 'none'; // 🔕 اتشال، الإشعارات الفورية بقت كافية
-        const coAdminBox = document.getElementById('co-admin-box');
-        if(coAdminBox) {
-          coAdminBox.style.display = (email === ADMIN_EMAIL) ? 'block' : 'none';
-          if(email === ADMIN_EMAIL) renderAdminCoAdminsList();
-        }
-      } else {
-        document.getElementById('admin-stats-box').style.display = 'grid';
-        const statsCard = document.getElementById('stat-students-card');
-        if(statsCard) statsCard.style.display = 'none'; // 👑 عدد الطلاب المسجلين يظهر للأدمن فقط
-        const pdfCard = document.getElementById('stat-pdf-card'); if(pdfCard) pdfCard.style.display = '';
-        document.getElementById('admin-rank-manage-btn').style.display = 'none';
-        document.getElementById('external-alert-bar-div').style.display = 'none'; // 🔕 اتشال، الإشعارات الفورية بقت كافية
-      }
+      applyRoleUI(email);
       renderAll();
     }
 
@@ -4110,6 +4118,7 @@ ${JSON.stringify(items)}`;
     }
 
     function renderAll() {
+      try { const _em = localStorage.getItem('fahem_email'); const _dv = document.getElementById('dashboard-view'); if(_em && _dv && _dv.style.display === 'block') applyRoleUI(_em); } catch(e) { console.warn(e); }
       try { fillGradeSelects(); maybePromptGrade(); updateGradeBar(); renderGradeButtons(); renderCheatBadge(); } catch(e) { console.warn(e); }
       renderExams();
       renderHomeworks();
