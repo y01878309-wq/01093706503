@@ -919,6 +919,13 @@
         <div style="font-size: 11px; font-weight: bold; color: #92400e; margin-bottom: 6px;">💰 طلبات فتح الفيديوهات المدفوعة <button onclick="loadUnlockRequests(true)" style="float:left; font-size:10px; border:1px solid #fcd34d; background:white; border-radius:6px; padding:1px 6px;">🔄 تحديث</button></div>
         <div id="unlock-requests-box" style="font-size:12px; color:#475569;">لا توجد طلبات.</div>
       </div>
+      <div style="background: #f0fdf4; padding: 10px; border-radius: 10px; margin-bottom: 12px; border: 1px solid #86efac;">
+        <div style="font-size: 11px; font-weight: bold; color: #166534; margin-bottom: 6px;">🔑 أكواد فتح الفيديوهات (كود مختلف لكل طالب ولكل فيديو) <button onclick="loadVideoCodes(true)" style="float:left; font-size:10px; border:1px solid #86efac; background:white; border-radius:6px; padding:1px 6px;">🔄 تحديث</button></div>
+        <select id="code-video-select" class="auth-input" style="background:white; color:#1e293b; margin-bottom:6px; padding-left:8px; font-size:12px;"></select>
+        <textarea id="code-emails-input" class="auth-input" rows="3" placeholder="إيميل الطالب (واحد في كل سطر)..." style="background:white; color:#1e293b; margin-bottom:6px; padding:8px; font-size:12px; direction:ltr; text-align:left;"></textarea>
+        <button class="btn-main" onclick="generateVideoCodes()" style="width:100%; background:#16a34a; font-size:12px;">🔑 إنشاء الأكواد</button>
+        <div id="video-codes-box" style="font-size:12px; color:#475569; margin-top:8px;">لا توجد أكواد.</div>
+      </div>
 
       <div style="background: white; padding: 10px; border-radius: 10px; margin-bottom: 12px; border: 1px solid #cbd5e1;">
         <div style="font-size: 11px; font-weight: bold; color: #475569; margin-bottom: 4px;">🔴 بث مباشر مع كل الطلبة</div>
@@ -1271,7 +1278,7 @@
       await updatePassword(u, newPass);
     };
 
-    window.APP_BUILD_VERSION = "2026-12-07T21:35:27Z";
+    window.APP_BUILD_VERSION = "2026-12-09T12:29:02Z";
     window.appDataLoaded = false;
     window.appData = window.appData || {};
     window.waitForAppData = function(timeoutMs = 8000) {
@@ -4039,7 +4046,7 @@ ${JSON.stringify(items)}`;
     window.PAID = { urls: {}, req: {}, last: {}, reqAt: 0 };
     function videoPrice(v) { const n = Number(v && v.price); return n > 0 ? Math.round(n) : 0; }
     function parseVideoPrice() { const el = document.getElementById('new-video-price'); const n = el ? Number(el.value) : 0; return n > 0 ? Math.round(n) : 0; }
-    function pRef(path) { return window.dbRef(window.db, path); }
+    function pRef(path) { return path ? window.dbRef(window.db, path) : window.dbRef(window.db); }
 
     async function pushVideoEntry(entry, url) {
       if(!appData.videos) appData.videos = [];
@@ -4060,6 +4067,7 @@ ${JSON.stringify(items)}`;
       if(st === 'pending') action = '<div style="color:#b45309; font-weight:bold;">⏳ طلبك قيد المراجعة، هيتفتح الفيديو أول ما الأدمن يوافق.</div>';
       else action = (st === 'rejected' ? '<div style="color:#b91c1c; margin-bottom:6px;">❌ الطلب السابق اترفض، تقدر تبعت طلب جديد.</div>' : '') +
         `<button class="btn-main" onclick="requestUnlock('${v.id}')" style="background:#b45309; padding:8px 16px; font-size:13px;">🔓 طلب فتح الفيديو (${price} جنيه)</button>`;
+      action += `<div style="margin-top:8px;"><button class="btn-main" onclick="redeemCode('${v.id}')" style="background:#16a34a; padding:8px 16px; font-size:13px;">🔑 عندي كود</button></div>`;
       return `<div style="padding:18px 12px; text-align:center; background:#fffbeb; color:#92400e; font-size:13px; direction:rtl;">
         <div style="font-size:30px;">🔒</div><div style="font-weight:bold; margin:4px 0 8px;">فيديو مدفوع — ${price} جنيه</div>${action}</div>`;
     }
@@ -4076,7 +4084,7 @@ ${JSON.stringify(items)}`;
         window.PAID.last[v.id] = Date.now();
         try {
           let ok = adm;
-          if(!ok) { const u = await window.dbGet(pRef('unlocks/' + uid + '/' + v.id)); ok = u.exists() && u.val() === true; }
+          if(!ok) { const u = await window.dbGet(pRef('unlocks/' + uid + '/' + v.id)); ok = u.exists() && !!u.val(); }
           if(ok) {
             const l = await window.dbGet(pRef('paid/' + v.id));
             if(l.exists() && l.val()) { window.PAID.urls[v.id] = String(l.val()); changed = true; }
@@ -4145,6 +4153,88 @@ ${JSON.stringify(items)}`;
         await window.dbUpdate(pRef('unlockRequests/' + key), { status: ok ? 'approved' : 'rejected', decidedAt: Date.now() });
         loadUnlockRequests(true);
       } catch(e) { alert('❌ تعذر تنفيذ القرار: ' + ((e && e.message) || e)); }
+    }
+
+    /* 🔑 أكواد فتح الفيديوهات: كود لكل (طالب + فيديو)، مربوط بإيميل الطالب ويتستخدم مرة واحدة.
+       التحقق بيتم في قواعد Firebase (PAID_VIDEOS_RULES.md) مش في المتصفح، فمحدش يقدر يفتح من غير كود صحيح بتاعه. */
+    window.VCODES = { at: 0 };
+    function genCode() {
+      const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const b = new Uint8Array(10); crypto.getRandomValues(b);
+      return Array.from(b, x => A[x % A.length]).join('');
+    }
+    function fmtCode(c) { return c.slice(0, 5) + '-' + c.slice(5); }
+    function fillCodeVideoSelect() {
+      const sel = document.getElementById('code-video-select'); if(!sel) return;
+      const vids = (appData.videos || []).filter(v => videoPrice(v));
+      const sig = vids.map(v => v.id).join(',');
+      if(sel.dataset.sig === sig) return; sel.dataset.sig = sig;
+      sel.innerHTML = vids.length ? vids.map(v => `<option value="${v.id}">${escHtml(v.title)} — ${videoPrice(v)} جنيه</option>`).join('') : '<option value="">مفيش فيديوهات مدفوعة</option>';
+    }
+
+    async function generateVideoCodes() {
+      if(!isAdminEmail(localStorage.getItem('fahem_email'))) return;
+      const vid = (document.getElementById('code-video-select') || {}).value;
+      const v = (appData.videos || []).find(x => x.id === vid);
+      if(!v) { alert('اختار فيديو مدفوع الأول.'); return; }
+      const emails = Array.from(new Set((document.getElementById('code-emails-input').value || '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(x => x.includes('@'))));
+      if(!emails.length) { alert('اكتب إيميل طالب واحد على الأقل (واحد في كل سطر).'); return; }
+      const upd = {};
+      emails.forEach(em => { upd['videoCodes/' + genCode()] = { vid: vid, email: em, title: v.title, at: Date.now() }; });
+      try {
+        await window.dbUpdate(pRef(''), upd);
+        document.getElementById('code-emails-input').value = '';
+        loadVideoCodes(true);
+      } catch(e) { alert('❌ تعذر إنشاء الأكواد: ' + ((e && e.message) || e) + '\\nغالباً لازم تنشر قواعد Firebase الجديدة (PAID_VIDEOS_RULES.md).'); }
+    }
+
+    function codeMessage(title, code) {
+      return `كود فتح فيديو «${title}» على منصة SCIENCE:\n${fmtCode(code)}\nادخل الفيديو واضغط «🔑 عندي كود» واكتب الكود. الكود ليك إنت بس ويتستخدم مرة واحدة.`;
+    }
+    function copyVideoCode(code, title) {
+      const t = codeMessage(title, code);
+      if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => alert('تم نسخ رسالة الكود ✅'), () => prompt('انسخ الرسالة:', t));
+      else prompt('انسخ الرسالة:', t);
+    }
+    function sendVideoCode(code, title) { window.open('https://wa.me/?text=' + encodeURIComponent(codeMessage(title, code)), '_blank'); }
+    async function deleteVideoCode(code) {
+      if(!isAdminEmail(localStorage.getItem('fahem_email')) || !confirm('حذف الكود ده؟')) return;
+      try { await window.dbRemove(pRef('videoCodes/' + code)); loadVideoCodes(true); } catch(e) { alert('❌ ' + ((e && e.message) || e)); }
+    }
+
+    async function loadVideoCodes(force) {
+      const box = document.getElementById('video-codes-box');
+      if(!box || !isAdminEmail(localStorage.getItem('fahem_email'))) return;
+      if(!force && Date.now() - window.VCODES.at < 15000) return;
+      window.VCODES.at = Date.now();
+      try {
+        const snap = await window.dbGet(pRef('videoCodes'));
+        const all = snap.exists() ? Object.entries(snap.val()).map(([k, x]) => Object.assign({ code: k }, x)).sort((a, b) => (b.at || 0) - (a.at || 0)) : [];
+        if(!all.length) { box.innerHTML = 'لا توجد أكواد.'; return; }
+        box.innerHTML = all.slice(0, 60).map(x => `<div style="background:white; border:1px solid #e2e8f0; border-radius:8px; padding:7px 9px; margin-bottom:5px;">
+            <div style="font-weight:bold; direction:ltr; text-align:left;">${escHtml(x.email || '')}</div>
+            <div>🎥 ${escHtml(x.title || '')}</div>
+            <div style="font-family:monospace; font-size:15px; letter-spacing:1px; direction:ltr; text-align:left;">${fmtCode(x.code)} ${x.used ? '<span style="font-size:11px; color:#16a34a;">✅ مستخدم</span>' : '<span style="font-size:11px; color:#b45309;">⏳ لسه</span>'}</div>
+            <div style="margin-top:4px;"><button class="btn-main" style="padding:3px 10px; font-size:11px; background:#0284c7;" onclick="copyVideoCode('${x.code}', this.dataset.t)" data-t="${escHtml(x.title || '')}">📋 نسخ</button>
+            <button class="btn-main" style="padding:3px 10px; font-size:11px; background:#16a34a;" onclick="sendVideoCode('${x.code}', this.dataset.t)" data-t="${escHtml(x.title || '')}">📲 واتساب</button>
+            ${x.used ? '' : `<button class="btn-danger-sm" onclick="deleteVideoCode('${x.code}')">🗑️</button>`}</div></div>`).join('');
+      } catch(e) { box.innerHTML = '<div style="color:#b91c1c;">تعذر تحميل الأكواد: ' + escHtml((e && e.message) || String(e)) + '</div>'; }
+    }
+
+    async function redeemCode(vid) {
+      const uid = window.fbUid && window.fbUid(); if(!uid) return;
+      const raw = prompt('اكتب كود الفتح اللي جاك من المعلمة:');
+      if(raw === null) return;
+      const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if(code.length !== 10) { alert('الكود لازم يكون 10 حروف وأرقام.'); return; }
+      const upd = {};
+      upd['unlocks/' + uid + '/' + vid] = { code: code, at: Date.now() };
+      upd['videoCodes/' + code + '/used'] = uid;
+      try {
+        await window.dbUpdate(pRef(''), upd);
+        window.PAID.last[vid] = 0;
+        await paidRefresh();
+        alert('تم فتح الفيديو ✅');
+      } catch(e) { alert('❌ الكود غلط، أو مش بتاعك، أو اتستخدم قبل كده.'); }
     }
 
     async function addVideo() {
@@ -5134,7 +5224,7 @@ ${JSON.stringify(items)}`;
       const email = localStorage.getItem('fahem_email');
 
       paidRefresh();
-      if(isAdminEmail(email)) loadUnlockRequests();
+      if(isAdminEmail(email)) { loadUnlockRequests(); fillCodeVideoSelect(); loadVideoCodes(); }
 
       gradeList(appData.videos).forEach(v => {
         const _price = videoPrice(v);
