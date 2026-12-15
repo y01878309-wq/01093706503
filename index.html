@@ -654,6 +654,15 @@
     .intro-greeting { margin-top: 16px; font-size: 14px; font-weight: 600; min-height: 20px; color: #67e8f9; padding: 0 20px; }
     .intro-tap-hint { margin-top: 22px; font-size: 11px; color: #64748b; animation: introPulse 1.6s ease-in-out infinite; display: none; }
     @keyframes introPulse { 0%,100%{opacity:.4;} 50%{opacity:1;} }
+
+    #broadcast-modal.bc-mini{inset:auto 8px 84px auto !important;width:150px;background:transparent !important;padding:0 !important;pointer-events:none;}
+    #broadcast-modal.bc-mini #bc-viewer-box{max-width:150px;pointer-events:auto;cursor:pointer;}
+    #broadcast-modal.bc-mini #bc-viewer-box button{display:none;}
+    #broadcast-modal.bc-mini #bc-viewer-status{display:none;}
+    @keyframes bcPulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.6)}50%{box-shadow:0 0 0 10px rgba(220,38,38,0)}}
+    #bc-banner{animation:bcPulse 1.6s infinite;}
+    .vid-wm{position:absolute;pointer-events:none;color:rgba(255,255,255,.35);font-size:11px;font-weight:bold;text-shadow:0 0 2px rgba(0,0,0,.6);z-index:3;direction:ltr;white-space:nowrap;animation:vwm 22s linear infinite;}
+    @keyframes vwm{0%{top:8%;left:4%}25%{top:70%;left:50%}50%{top:35%;left:62%}75%{top:78%;left:6%}100%{top:8%;left:4%}}
   </style>
 </head>
 <body>
@@ -908,7 +917,12 @@
         <select class="auth-input grade-select" id="new-video-grade" style="background: white; color: #1e293b; margin-bottom: 6px; padding-left: 8px; font-size: 12px;"></select>
         <input type="text" id="new-video-title" class="auth-input" placeholder="اسم الفيديو..." style="background: #f8fafc; color: #1e293b; margin-bottom: 6px; padding-left: 12px; font-size: 12px;">
         <input type="text" id="new-video-link" class="auth-input" placeholder="رابط يوتيوب أو تليجرام..." style="background: #f8fafc; color: #1e293b; margin-bottom: 6px; padding-left: 12px; font-size: 12px;">
-        <input type="number" id="new-video-price" min="0" inputmode="numeric" class="auth-input" placeholder="💰 سعر الفيديو بالجنيه (سيبه فاضي = مجاني)" style="background: #fffbeb; color: #1e293b; margin-bottom: 6px; padding-left: 12px; font-size: 12px;">
+        <select id="new-video-mode" class="auth-input" onchange="document.getElementById('new-video-price').style.display = this.value==='paid' ? 'block' : 'none'" style="background:white; color:#1e293b; margin-bottom:6px; padding-left:8px; font-size:12px;">
+          <option value="free">🆓 فيديو مجاني</option>
+          <option value="paid">💰 فيديو مدفوع</option>
+        </select>
+        <input type="number" id="new-video-price" min="0" inputmode="numeric" class="auth-input" placeholder="💰 سعر الفيديو بالجنيه" style="display:none; background: #fffbeb; color: #1e293b; margin-bottom: 6px; padding-left: 12px; font-size: 12px;">
+        <div style="font-size:10px; color:#64748b; margin-bottom:6px; line-height:1.6;">📦 فيديوهات كبيرة (جيجا أو أكتر): ارفعها على يوتيوب (غير مدرج Unlisted) أو جوجل درايف، والصق اللينك هنا. مجاني ومن غير حد حجم عملي. الرفع المباشر من الجهاز محدود بـ 100 ميجا.</div>
         <div style="font-size: 11px; color: #64748b; margin-bottom: 4px;">أو اختر فيديو مباشر من جهازك:</div>
         <input type="file" id="new-video-file" accept="video/*" class="auth-input" style="background: #f8fafc; color: #1e293b; margin-bottom: 6px; padding-left: 12px; font-size: 11px;">
         <div id="upload-progress-wrap" style="display:none; background:#e2e8f0; border-radius:10px; height:22px; margin:0 0 8px; position:relative; overflow:hidden;"><div class="up-fill" style="background:linear-gradient(90deg,#0284c7,#22c55e); height:100%; width:0%; transition:width .2s;"></div><div class="up-text" style="position:absolute; inset:0; text-align:center; font-size:12px; font-weight:bold; line-height:22px; color:#0f172a;">0%</div></div>
@@ -930,7 +944,20 @@
       <div style="background: white; padding: 10px; border-radius: 10px; margin-bottom: 12px; border: 1px solid #cbd5e1;">
         <div style="font-size: 11px; font-weight: bold; color: #475569; margin-bottom: 4px;">🔴 بث مباشر مع كل الطلبة</div>
         <input type="text" id="bc-title-input" class="auth-input" placeholder="عنوان البث (مثال: مراجعة نهاية الترم)" style="background:#f8fafc; color:#1e293b; margin-bottom:6px; padding-left:12px; font-size:12px;">
-        <div style="font-size: 10px; color: #64748b; margin-bottom: 8px;">مناسب لحد حوالي 15-20 طالب متابع في نفس اللحظة. لو الفصل أكبر من كده ممكن الجودة تقل.</div>
+        <div style="font-size:11px; font-weight:bold; color:#475569; margin:4px 0;">👥 مين يشوف البث؟</div>
+        <div style="display:flex; gap:14px; font-size:12px; margin-bottom:6px; color:#1e293b;">
+          <label><input type="radio" name="bc-target-mode" value="all" checked onchange="bcTargetModeChanged()"> كل الطلاب</label>
+          <label><input type="radio" name="bc-target-mode" value="some" onchange="bcTargetModeChanged()"> طالب / طلاب معينين</label>
+        </div>
+        <div id="bc-target-box" style="display:none; margin-bottom:8px;">
+          <input type="text" id="bc-target-search" class="auth-input" oninput="bcRenderTargets()" placeholder="🔍 ابحث بالاسم أو الإيميل" style="background:#f8fafc; color:#1e293b; margin-bottom:4px; padding-left:12px; font-size:12px;">
+          <div id="bc-target-items" style="max-height:170px; overflow:auto; border:1px solid #e2e8f0; border-radius:8px; background:#fff; font-size:12px;"></div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px; font-size:11px; color:#475569;">
+            <span id="bc-target-count">0 طالب مختار</span>
+            <span><a href="javascript:void(0)" onclick="bcSelectShown(true)">تحديد المعروضين</a> · <a href="javascript:void(0)" onclick="bcSelectShown(false)">إلغاء التحديد</a></span>
+          </div>
+        </div>
+        <div style="font-size: 10px; color: #64748b; margin-bottom: 8px;">مناسب لحد حوالي 15-20 طالب متابع في نفس اللحظة. لو الفصل أكبر من كده ممكن الجودة تقل. الطلاب المختارين بيوصلهم إشعار وبانر "ادخل البث".</div>
         <button class="btn-main" style="width: 100%; background: #dc2626;" onclick="adminStartBroadcast()">🔴 ابدأ بث مباشر</button>
         <div style="border-top:1px dashed #cbd5e1; margin:10px 0 8px;"></div>
         <div style="font-size: 11px; font-weight: bold; color: #475569; margin-bottom: 4px;">🔗 أو بث بلينك خارجي (يوتيوب لايف / تلجرام) لعدد كبير</div>
@@ -1199,7 +1226,16 @@
   </div>
 
   <div id="bc-banner" style="display:none; position:fixed; top:0; left:0; right:0; z-index:99998; background:#dc2626; color:white; text-align:center; padding:8px 10px; font-size:13px; font-weight:bold; cursor:pointer;" onclick="bcJoinAsViewer()">
-    📡 بث مباشر دلوقتي: <span id="bc-banner-title">—</span> — دوس هنا عشان تتابع
+    📡 بث مباشر دلوقتي: <span id="bc-banner-title">—</span> — <u>دوس هنا وادخل البث ▶</u>
+  </div>
+  <div id="bc-invite" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,.75); z-index:100000; align-items:center; justify-content:center; padding:20px;">
+    <div style="background:#fff; border-radius:16px; padding:20px; max-width:340px; width:100%; text-align:center; direction:rtl;">
+      <div style="font-size:42px;">🔴</div>
+      <div style="font-size:16px; font-weight:bold; color:#0f172a; margin:6px 0;">المعلم بدأ بث مباشر دلوقتي</div>
+      <div id="bc-invite-title" style="font-size:14px; color:#475569; margin-bottom:14px;">—</div>
+      <button class="btn-main" style="width:100%; background:#dc2626; margin-bottom:8px;" onclick="bcInviteJoin()">▶ ادخل البث</button>
+      <button class="btn-main" style="width:100%; background:#64748b;" onclick="document.getElementById('bc-invite').style.display='none'">لاحقاً (البانر الأحمر هيفضل فوق)</button>
+    </div>
   </div>
 
   <div id="broadcast-modal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.92); z-index:99999; align-items:center; justify-content:center; padding:16px;">
@@ -1211,12 +1247,15 @@
       </div>
       <button class="btn-main" style="width:100%; background:#ef4444; margin-top:10px;" onclick="adminEndBroadcast()">إنهاء البث ✕</button>
     </div>
-    <div id="bc-viewer-box" style="display:none; width:100%; max-width:420px;">
+    <div id="bc-viewer-box" style="display:none; width:100%; max-width:420px;" onclick="if(document.getElementById('broadcast-modal').classList.contains('bc-mini')) bcToggleMini(false)">
       <div style="position:relative; background:#000; border-radius:14px; overflow:hidden; aspect-ratio:3/4;">
         <video id="bc-remote-video" autoplay playsinline style="width:100%; height:100%; object-fit:cover;"></video>
         <div id="bc-viewer-status" style="position:absolute; top:10px; right:10px; background:rgba(0,0,0,0.55); color:white; font-size:11px; padding:4px 8px; border-radius:6px;">⏳ جاري الاتصال بالبث...</div>
       </div>
-      <button class="btn-main" style="width:100%; background:#64748b; margin-top:10px;" onclick="bcLeaveAsViewer()">خروج من البث ✕</button>
+      <div style="display:flex; gap:8px; margin-top:10px;">
+        <button class="btn-main" style="flex:1; background:#0284c7;" onclick="bcToggleMini(true)">🗗 تصغير (كمل تصفح والبث شغال)</button>
+        <button class="btn-main" style="flex:1; background:#64748b;" onclick="bcLeaveAsViewer()">خروج ✕</button>
+      </div>
     </div>
   </div>
 
@@ -1805,8 +1844,18 @@
         alert('تعذر بدء المكالمة، تأكد من الاتصال بالإنترنت');
         return;
       }
-      pushToOneEmail(studentEmail, '📹 مكالمة فيديو من الأدمن', 'اضغط هنا للرد على المكالمة الآن', { type: 'video_call', callId });
+      const pushPromise = pushToOneEmail(studentEmail, '📹 مكالمة فيديو من الأدمن', 'اضغط هنا للرد على المكالمة الآن', { type: 'video_call', callId });
       activeCall = { callId, peerEmail: studentEmail, pc: null, localStream: null, isCaller: true };
+      pushPromise.then(ok => {
+        const st = document.getElementById('vc-status-text');
+        if (activeCall && activeCall.callId === callId && !activeCall.answeredSeen && st && !ok)
+          st.innerText = '⚠️ الطالب مش مفعّل الإشعارات — لازم يكون فاتح المنصة دلوقتي عشان توصله';
+      });
+      setTimeout(() => {
+        const st = document.getElementById('vc-status-text');
+        if (activeCall && activeCall.callId === callId && !activeCall.answeredSeen && st)
+          st.innerText = '⏱ مفيش رد لحد دلوقتي — الطالب غالباً مش فاتح التطبيق. أنهِ وجرّب تاني لما يدخل.';
+      }, 45000);
       document.getElementById('exam-modal').style.display = 'none';
       vcShow('vc-active-box');
       document.getElementById('vc-status-text').innerText = 'جاري الاتصال... في انتظار رد الطالب';
@@ -1935,6 +1984,7 @@
         if (!pc) return;
 
         // المتصل: ياخد الإجابة لو جت
+        if (activeCall.isCaller && val.answer) activeCall.answeredSeen = true;
         if (activeCall.isCaller && val.answer && !pc.currentRemoteDescription) {
           await pc.setRemoteDescription(new RTCSessionDescription(val.answer));
         }
@@ -2004,6 +2054,53 @@
     let knownLiveBroadcastId = null;
     let knownLiveBroadcastUrl = null;
 
+    let lastInvitedBroadcastId = null;
+    /* 🎯 استهداف البث: لو مفيش targets يبقى للكل، غير كده بس الطلاب اللي مفاتيحهم موجودة */
+    function bcIsForMe(val, email) {
+      if (!val || !val.targets) return true;
+      return !!val.targets[safeSessionKey(email || '')];
+    }
+    const bcSelected = new Set();
+    function bcTargetMode() { const r = document.querySelector('input[name="bc-target-mode"]:checked'); return r ? r.value : 'all'; }
+    function bcTargetModeChanged() {
+      document.getElementById('bc-target-box').style.display = bcTargetMode() === 'some' ? 'block' : 'none';
+      bcRenderTargets();
+    }
+    function bcShownUsers() {
+      const q = ((document.getElementById('bc-target-search') || {}).value || '').trim().toLowerCase();
+      return gradeUsers(appData.registeredUsers || []).filter(u => u && u.email && !isAdminEmail(u.email) &&
+        (!q || (u.name || '').toLowerCase().includes(q) || u.email.toLowerCase().includes(q)));
+    }
+    function bcRenderTargets() {
+      const box = document.getElementById('bc-target-items'); if (!box) return;
+      const list = bcShownUsers();
+      box.innerHTML = list.length ? list.map(u => `<label style="display:flex; gap:8px; align-items:center; padding:6px 8px; border-bottom:1px solid #f1f5f9; color:#1e293b;">
+        <input type="checkbox" ${bcSelected.has(u.email) ? 'checked' : ''} onchange="bcToggleTarget(this.dataset.e, this.checked)" data-e="${escHtml(u.email)}">
+        <span>${escHtml(u.name || u.email)}<br><small style="color:#94a3b8; direction:ltr; display:inline-block;">${escHtml(u.email)}</small></span></label>`).join('')
+        : '<div style="padding:10px; color:#94a3b8; text-align:center;">لا يوجد طلاب</div>';
+      document.getElementById('bc-target-count').innerText = bcSelected.size + ' طالب مختار';
+    }
+    function bcToggleTarget(email, on) { if (on) bcSelected.add(email); else bcSelected.delete(email); document.getElementById('bc-target-count').innerText = bcSelected.size + ' طالب مختار'; }
+    function bcSelectShown(on) { bcShownUsers().forEach(u => on ? bcSelected.add(u.email) : bcSelected.delete(u.email)); bcRenderTargets(); }
+    /* بيرجع { targets, emails } أو null لو الأدمن اختار "طلاب معينين" ومختارش حد */
+    function bcCollectTargets() {
+      if (bcTargetMode() !== 'some') return { targets: null, emails: null };
+      if (!bcSelected.size) { alert('⚠️ اختار طالب واحد على الأقل، أو رجّع الاختيار على "كل الطلاب"'); return null; }
+      const targets = {}; const emails = [...bcSelected];
+      emails.forEach(e => { targets[safeSessionKey(e)] = true; });
+      return { targets, emails };
+    }
+    function bcNotifyStudents(sel, title) {
+      const t = '🔴 بث مباشر دلوقتي';
+      const b = `${title} — افتح المنصة وادخل البث`;
+      if (!sel.emails) broadcastRealPush(t, b);
+      else sel.emails.forEach(e => pushToOneEmail(e, t, b, { type: 'live' }));
+    }
+    function bcToggleMini(on) { document.getElementById('broadcast-modal').classList.toggle('bc-mini', !!on); }
+    function bcInviteJoin() { document.getElementById('bc-invite').style.display = 'none'; bcJoinAsViewer(); }
+    window.bcTargetModeChanged = bcTargetModeChanged; window.bcRenderTargets = bcRenderTargets; window.bcToggleTarget = bcToggleTarget;
+    window.bcSelectShown = bcSelectShown; window.bcToggleMini = bcToggleMini; window.bcInviteJoin = bcInviteJoin;
+
     function genBroadcastId() { return 'bc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8); }
 
     /* 📡 بتتنادى مرة واحدة بعد تسجيل الدخول - بتتابع لحظيًا هل فيه بث شغال دلوقتي ولا لأ */
@@ -2013,11 +2110,17 @@
           const val = snap.exists() ? snap.val() : null;
           const banner = document.getElementById('bc-banner');
           if (!banner) return;
-          if (val && val.status === 'live' && val.from !== myEmail && !viewerBroadcast) {
+          if (val && val.status === 'live' && val.from !== myEmail && !viewerBroadcast && bcIsForMe(val, myEmail)) {
             knownLiveBroadcastId = val.id;
             knownLiveBroadcastUrl = val.url || null;
             document.getElementById('bc-banner-title').innerText = val.title || 'بث المعلم';
             banner.style.display = 'block';
+            if (lastInvitedBroadcastId !== val.id) {
+              lastInvitedBroadcastId = val.id;
+              document.getElementById('bc-invite-title').innerText = val.title || 'بث المعلم';
+              document.getElementById('bc-invite').style.display = 'flex';
+              try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+            }
           } else if (!val || val.status !== 'live') {
             knownLiveBroadcastId = null;
             banner.style.display = 'none';
@@ -2035,15 +2138,18 @@
       if (!isAdminEmail(myEmail)) { alert('⚠️ البث المباشر متاح للأدمن بس'); return; }
       if (hostBroadcast) { alert('⚠️ فيه بث شغال بالفعل'); return; }
       const title = (document.getElementById('bc-title-input').value || '').trim() || 'بث مباشر';
+      const sel = bcCollectTargets(); if (!sel) return;
       const id = genBroadcastId();
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true }); }
       catch (e) { alert('تعذر تشغيل الكاميرا/الميكروفون. تأكد من إذن الوصول.'); return; }
 
-      hostBroadcast = { id, title, localStream: stream, peers: new Map() };
+      hostBroadcast = { id, title, localStream: stream, peers: new Map(), targets: sel.targets };
       try {
-        await window.dbSet(window.dbRef(window.db, 'broadcasts/' + id), { from: myEmail, title, status: 'live', createdAt: Date.now() });
-        await window.dbSet(window.dbRef(window.db, 'liveBroadcast'), { id, from: myEmail, title, status: 'live', startedAt: Date.now() });
+        const extra = sel.targets ? { targets: sel.targets } : {};
+        await window.dbSet(window.dbRef(window.db, 'broadcasts/' + id), Object.assign({ from: myEmail, title, status: 'live', createdAt: Date.now() }, extra));
+        await window.dbSet(window.dbRef(window.db, 'liveBroadcast'), Object.assign({ id, from: myEmail, title, status: 'live', startedAt: Date.now() }, extra));
+        bcNotifyStudents(sel, title);
       } catch (e) {
         alert('تعذر بدء البث، تأكد من الاتصال بالإنترنت');
         try { stream.getTracks().forEach(t => t.stop()); } catch (x) {}
@@ -2065,6 +2171,7 @@
         for (const key in viewers) {
           const v = viewers[key];
           if (v.status === 'left') { bcHostDropViewer(key); continue; }
+          if (hostBroadcast.targets && !hostBroadcast.targets[key]) continue;   // مش من المستهدفين
           if (!hostBroadcast.peers.has(key)) await bcHostConnectToViewer(id, key);
           const peer = hostBroadcast.peers.get(key);
           if (peer && v.answer && !peer.pc.currentRemoteDescription) {
@@ -2176,6 +2283,7 @@
       if (pc) { try { pc.close(); } catch (e) {} }
       try { await window.dbUpdate(window.dbRef(window.db, 'broadcasts/' + id + '/viewers/' + myKey), { status: 'left' }); } catch (e) {}
       viewerBroadcast = null;
+      bcToggleMini(false);
       document.getElementById('broadcast-modal').style.display = 'none';
       const vid = document.getElementById('bc-remote-video'); if (vid) vid.srcObject = null;
     }
@@ -2186,9 +2294,11 @@
       const url = (document.getElementById('bc-ext-url').value || '').trim();
       if (!/^https:\/\/[^\s]+$/i.test(url)) { alert('الصق لينك صحيح بيبدأ بـ https://'); return; }
       const title = (document.getElementById('bc-title-input').value || '').trim() || 'بث المعلم';
+      const sel = bcCollectTargets(); if (!sel) return;
       try {
-        await window.dbSet(window.dbRef(window.db, 'liveBroadcast'), { id: genBroadcastId(), from: myEmail, title, url, status: 'live', startedAt: Date.now() });
-        alert('✅ اللينك اتنشر. الطلبة هيشوفوا شريط "بث مباشر" فوق الشاشة.');
+        await window.dbSet(window.dbRef(window.db, 'liveBroadcast'), Object.assign({ id: genBroadcastId(), from: myEmail, title, url, status: 'live', startedAt: Date.now() }, sel.targets ? { targets: sel.targets } : {}));
+        bcNotifyStudents(sel, title);
+        alert('✅ اللينك اتنشر ' + (sel.emails ? 'للـ ' + sel.emails.length + ' طالب المختارين' : 'لكل الطلاب') + '. هيظهرلهم بانر أحمر ونافذة "ادخل البث" وإشعار.');
       } catch (e) { alert('تعذر نشر اللينك، تأكد من الاتصال وقواعد قاعدة البيانات'); }
     }
     async function adminStopExternalBroadcast() {
@@ -2248,6 +2358,16 @@
     /* 👣 بيتسجل مرة واحدة أول ما بيانات الجلسة الحقيقية تتحمل (أول فتح للمنصة في الجلسة دي) */
     window.onAuthReady = async function(email) {
       try { startBroadcastWatcher(email); } catch(e) { console.warn(e); }
+      /* 📞 مكالمة واردة لحظياً (بدل الانتظار لحد 15 ثانية بين كل فحص) */
+      try {
+        if (!isAdminEmail(email)) {
+          window.dbOnValue(window.dbRef(window.db, 'callInbox/' + safeSessionKey(email)), (snap) => {
+            const val = snap.exists() ? snap.val() : null;
+            if (val && val.status === 'ringing' && !activeCall && val.callId !== lastSeenIncomingCallId && Date.now() - (val.createdAt || 0) < 120000)
+              showIncomingCallUI(val.callId, val.from);
+          });
+        }
+      } catch(e) { console.warn(e); }
       try {
         if(isAdminEmail(email)) return; // مش محتاجين نتابع دخول الأدمن نفسه
         const u = (appData.registeredUsers || []).find(x => x.email === email);
@@ -4004,6 +4124,11 @@ ${JSON.stringify(items)}`;
       link = normalizeVideoLink(link);
       try {
         const url = new URL(link.trim());
+        if (url.hostname === 'drive.google.com') {   // جوجل درايف: نحوله لصيغة المعاينة (تتشغل جوه المنصة)
+          const m = url.pathname.match(/\/file\/d\/([^/]+)/) ;
+          const id = m ? m[1] : url.searchParams.get('id');
+          if (id) return 'https://drive.google.com/file/d/' + id + '/preview';
+        }
         let videoId = null;
         if (url.hostname.includes('youtu.be')) {
           videoId = url.pathname.split('/').filter(Boolean)[0];
@@ -4045,7 +4170,7 @@ ${JSON.stringify(items)}`;
        - الفتح: الطالب بيحوّل ويبعت طلب، والأدمن بيوافق من لوحة الأدمن. */
     window.PAID = { urls: {}, req: {}, last: {}, reqAt: 0 };
     function videoPrice(v) { const n = Number(v && v.price); return n > 0 ? Math.round(n) : 0; }
-    function parseVideoPrice() { const el = document.getElementById('new-video-price'); const n = el ? Number(el.value) : 0; return n > 0 ? Math.round(n) : 0; }
+    function parseVideoPrice() { const m = document.getElementById('new-video-mode'); if (m && m.value !== 'paid') return 0; const el = document.getElementById('new-video-price'); const n = el ? Number(el.value) : 0; return n > 0 ? Math.round(n) : 0; }
     function pRef(path) { return path ? window.dbRef(window.db, path) : window.dbRef(window.db); }
 
     async function pushVideoEntry(entry, url) {
@@ -4252,7 +4377,7 @@ ${JSON.stringify(items)}`;
         if(addBtn) { addBtn.innerText = '⏳ جاري رفع الفيديو... متقفلش الصفحة'; addBtn.disabled = true; }
 
         try {
-          if(file.size > 100 * 1024 * 1024) { alert('❌ حجم الفيديو أكبر من 100 ميجا (حد Cloudinary المجاني). اضغطه أو قسّمه الأول.'); return; }
+          if(file.size > 100 * 1024 * 1024) { alert('❌ الرفع المباشر لحد 100 ميجا بس. للفيديوهات الكبيرة ارفعها على يوتيوب (غير مدرج) أو جوجل درايف والصق اللينك في خانة الرابط.'); return; }
           setUploadProgress(0);
           const data = await new Promise(resolve => {
             const fd = new FormData(); fd.append('file', file); fd.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
@@ -5232,7 +5357,7 @@ ${JSON.stringify(items)}`;
         const _content = _price ? _paidSrc : v.content;
         let _vSrc = v.isLocalFile ? (_content || '') : cleanYoutubeEmbedParams(_content);
         let _vOk = /^(https?:\/\/|blob:|data:)/i.test(_vSrc || '');
-        let vCont = !_vOk ? `<div style="padding:16px;text-align:center;color:#b91c1c;font-size:13px;direction:rtl;">اللينك غير صالح (${escHtml(String(v.content||'فاضي').slice(0,80))}) — احذف الفيديو وأضفه تاني</div>` : (v.isLocalFile ? `<video src="${v.content}" controls style="width:100%; height:100%; border-radius:10px;"></video>` : `<iframe src="${_vSrc}" allowfullscreen></iframe>`);
+        let vCont = !_vOk ? `<div style="padding:16px;text-align:center;color:#b91c1c;font-size:13px;direction:rtl;">اللينك غير صالح (${escHtml(String(v.content||'فاضي').slice(0,80))}) — احذف الفيديو وأضفه تاني</div>` : ((v.isLocalFile || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(_vSrc)) ? `<video src="${_vSrc}" controls controlsList="nodownload noremoteplayback" disablePictureInPicture playsinline oncontextmenu="return false" style="width:100%; height:100%; border-radius:10px;"></video>` : `<iframe src="${_vSrc}" allowfullscreen></iframe>`);
         if(_price && !_paidSrc) vCont = lockedVideoHtml(v, _price);
         let deleteVideoBtn = isAdminEmail(email) ? `<button class="btn-danger-sm" onclick="deleteVideo('${v.id}')" style="margin-top:6px;">حذف الفيديو 🗑️</button>` : '';
 
@@ -5241,7 +5366,7 @@ ${JSON.stringify(items)}`;
             <div class="card-row">
               <div class="card-title">${escHtml(v.title)}${_price ? ` <span style="font-size:11px; color:#b45309; background:#fef3c7; border-radius:6px; padding:1px 6px;">💰 ${_price} جنيه</span>` : ''}</div>
             </div>
-            <div class="media-preview-container">${vCont}</div>
+            <div class="media-preview-container" style="position:relative;" oncontextmenu="return false">${vCont}${(_vOk && !(_price && !_paidSrc)) ? `<div class="vid-wm">${escHtml(email || '')}</div>` : ''}</div>
             ${deleteVideoBtn}
           </div>
         `;
