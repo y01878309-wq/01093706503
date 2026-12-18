@@ -1469,7 +1469,7 @@
     }
     window.checkForNewVersion = checkForNewVersion;
     // أول ما المنصة تفتح (حتى قبل تسجيل الدخول) + كل دقيقة + عند الرجوع للتطبيق
-    setTimeout(checkForNewVersion, 600);
+    checkForNewVersion();
     setInterval(checkForNewVersion, 60000);
     document.addEventListener('visibilitychange', () => { if(!document.hidden) checkForNewVersion(); });
 
