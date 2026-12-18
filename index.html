@@ -2772,12 +2772,12 @@
     function renderHomeworks() {
       const container = document.getElementById('homeworks-container');
       if(!container) return;
-      container.innerHTML = '';
+      container.innerHTML = '<button class="btn-main" onclick="openSubmitHomeworkModal(\'free\')" style="width:100%; background:#8b5cf6; margin-bottom:10px;">📤 تسليم واجب أو ملف للمعلم (صور / PDF / فيديو)</button>';
 
       const email = localStorage.getItem('fahem_email');
 
       if(!gradeList(appData.homeworks) || gradeList(appData.homeworks).length === 0) {
-        container.innerHTML = '<p style="text-align:center; color:#64748b; padding:20px;">لا توجد واجبات منزلية حالياً</p>';
+        container.innerHTML += '<p style="text-align:center; color:#64748b; padding:20px;">لا توجد واجبات منزلية حالياً</p>';
         return;
       }
 
@@ -2810,18 +2810,22 @@
     function openSubmitHomeworkModal(hwId) {
       const hwTitle = ((appData.homeworks || []).find(h => h.id === hwId) || {}).title || '';
       let container = document.getElementById('modal-questions-container');
-      document.getElementById('modal-title').innerText = `حل وتسليم واجب: ${hwTitle}`;
+      document.getElementById('modal-title').innerText = hwId === 'free' ? 'تسليم واجب / ملف للمعلم' : `حل وتسليم واجب: ${hwTitle}`;
       document.getElementById('submit-exam-btn').style.display = 'none';
 
       container.innerHTML = `
         <div style="text-align:right;">
+          ${hwId === 'free' ? '<label style="font-size:12px; font-weight:bold; color:#0f172a; display:block; margin-bottom:6px;">اسم الواجب / الدرس:</label><input type="text" id="hw-free-title" class="auth-input" placeholder="مثال: واجب الفصل الأول" style="background:#f8fafc; color:#1e293b; margin-bottom:10px;">' : ''}
           <label style="font-size:12px; font-weight:bold; color:#0f172a; display:block; margin-bottom:6px;">اكتب إجابتك أو أي ملاحظة هنا:</label>
           <textarea id="hw-answer-text" class="auth-input" placeholder="اكتب إجابتك الشاملة هنا..." style="background:#f8fafc; color:#1e293b; height:100px; font-size:13px; margin-bottom:12px;"></textarea>
 
-          <label style="font-size:12px; font-weight:bold; color:#0f172a; display:block; margin-bottom:6px;">ارفع أو صور حل الواجب من الكشكول 📸:</label>
-          <input type="file" id="hw-answer-image" accept="image/*" capture="environment" class="auth-input" style="background:#f8fafc; color:#1e293b; font-size:11px; margin-bottom:15px;">
+          <label style="font-size:12px; font-weight:bold; color:#0f172a; display:block; margin-bottom:6px;">📎 ارفع ملفات الحل (صور / PDF / Word / فيديو) - لحد 6 ملفات:</label>
+          <input type="file" id="hw-answer-image" multiple accept="image/*,application/pdf,video/*,.doc,.docx,.ppt,.pptx,.txt" class="auth-input" style="background:#f8fafc; color:#1e293b; font-size:11px; margin-bottom:8px;">
+          <label style="font-size:12px; font-weight:bold; color:#0f172a; display:block; margin-bottom:6px;">📸 أو صوّر الكشكول بالكاميرا:</label>
+          <input type="file" id="hw-answer-cam" accept="image/*" capture="environment" class="auth-input" style="background:#f8fafc; color:#1e293b; font-size:11px; margin-bottom:6px;">
+          <div id="hw-upload-status" style="font-size:11px; color:#64748b; min-height:16px; margin-bottom:8px;"></div>
 
-          <button class="btn-main" onclick="submitHomeworkAnswer('${hwId}')" style="width:100%; background:#8b5cf6; padding:12px; font-size:14px;">إرسال وتسليم الواجب للمعلم ✅</button>
+          <button id="hw-send-btn" class="btn-main" onclick="submitHomeworkAnswer('${hwId}')" style="width:100%; background:#8b5cf6; padding:12px; font-size:14px;">إرسال وتسليم الواجب للمعلم ✅</button>
         </div>
       `;
 
@@ -2829,31 +2833,44 @@
     }
 
     async function submitHomeworkAnswer(hwId) {
-      const hwTitle = ((appData.homeworks || []).find(h => h.id === hwId) || {}).title || '';
+      let hwTitle = ((appData.homeworks || []).find(h => h.id === hwId) || {}).title || '';
+      if(hwId === 'free') {
+        hwTitle = ((document.getElementById('hw-free-title') || {}).value || '').trim() || 'واجب حر';
+      }
       const email = localStorage.getItem('fahem_email');
       const textAns = document.getElementById('hw-answer-text').value.trim();
-      const imgInput = document.getElementById('hw-answer-image');
+      const files = [...((document.getElementById('hw-answer-image') || {}).files || []), ...((document.getElementById('hw-answer-cam') || {}).files || [])];
 
-      if(!textAns && (!imgInput.files || !imgInput.files[0])) {
-        alert('يرجى إما كتابة الإجابة أو تصوير صورة الحل في الكشكول!');
+      if(!textAns && files.length === 0) {
+        alert('يرجى إما كتابة الإجابة أو رفع ملف/صورة الحل!');
         return;
       }
+      if(files.length > 6) { alert('أقصى عدد 6 ملفات في المرة الواحدة.'); return; }
+      const tooBig = files.find(f => f.size > 95 * 1024 * 1024);
+      if(tooBig) { alert('الملف "' + tooBig.name + '" أكبر من 95 ميجا. صغّره أو ارفع نسخة أخف.'); return; }
 
-      if(imgInput.files && imgInput.files[0]) {
-        const file = imgInput.files[0];
-        try {
-          const url = await uploadFileToCloudinary(file);
-          await saveHomeworkSubmissionObj(hwId, hwTitle, email, textAns, url);
-        } catch(e) {
-          console.error(e);
-          alert('حصل خطأ أثناء رفع الصورة. تأكد من اتصال النت وحاول تاني.');
+      const btn = document.getElementById('hw-send-btn'), st = document.getElementById('hw-upload-status');
+      if(btn) { btn.disabled = true; btn.style.opacity = '0.6'; }
+      const uploaded = [];
+      try {
+        for(let i = 0; i < files.length; i++) {
+          const f = files[i];
+          if(st) st.textContent = 'جاري رفع الملف ' + (i + 1) + ' من ' + files.length + ' (' + f.name + ')... 0%';
+          const url = await uploadFileToCloudinary(f, pc => { if(st) st.textContent = 'جاري رفع الملف ' + (i + 1) + ' من ' + files.length + ' (' + f.name + ')... ' + pc + '%'; });
+          uploaded.push({ url: url, name: f.name, type: f.type || '' });
         }
-      } else {
-        await saveHomeworkSubmissionObj(hwId, hwTitle, email, textAns, null);
+        await saveHomeworkSubmissionObj(hwId, hwTitle, email, textAns, uploaded);
+      } catch(e) {
+        console.error(e);
+        alert('حصل خطأ أثناء رفع الملفات. تأكد من اتصال النت وحاول تاني.');
+        if(btn) { btn.disabled = false; btn.style.opacity = '1'; }
+        if(st) st.textContent = '';
       }
     }
 
-    async function saveHomeworkSubmissionObj(hwId, hwTitle, email, textAns, imgData) {
+    async function saveHomeworkSubmissionObj(hwId, hwTitle, email, textAns, files) {
+      files = Array.isArray(files) ? files : (files ? [{ url: files, name: 'صورة الحل', type: 'image/jpeg' }] : []);
+      const firstImg = (files.find(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|heic)(\?|$)/i.test(f.url)) || {}).url || null;
       if(!appData.homeworkSubmissions) appData.homeworkSubmissions = [];
       appData.homeworkSubmissions.push({
         hwId: hwId,
@@ -2861,7 +2878,8 @@
         studentEmail: email,
         studentName: getUserDisplayName(email),
         textAnswer: textAns || 'لا توجد ملاحظة مكتوبة',
-        imageAnswer: imgData,
+        imageAnswer: firstImg,
+        files: files,
         time: new Date().toLocaleString('ar-EG')
       });
 
@@ -2883,7 +2901,13 @@
         html += `<p style="text-align:center; color:#64748b;">لا توجد تسليمات حتى الآن.</p>`;
       } else {
         subs.slice().reverse().forEach(s => {
-          let imgPreview = s.imageAnswer ? `<div style="margin-top:8px;"><img src="${s.imageAnswer}" style="max-width:100%; max-height:220px; border-radius:8px; border:1px solid #cbd5e1;" /></div>` : '';
+          const fl = (Array.isArray(s.files) && s.files.length) ? s.files : (s.imageAnswer ? [{ url: s.imageAnswer, name: 'صورة الحل', type: 'image/jpeg' }] : []);
+          let imgPreview = fl.map(f => {
+            const isImg = /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|gif|heic)(\?|$)/i.test(f.url);
+            return isImg
+              ? `<div style="margin-top:8px;"><a href="${escHtml(f.url)}" target="_blank" rel="noopener"><img src="${escHtml(f.url)}" style="max-width:100%; max-height:220px; border-radius:8px; border:1px solid #cbd5e1;" /></a></div>`
+              : `<div style="margin-top:8px;"><a href="${escHtml(f.url)}" target="_blank" rel="noopener" style="display:inline-block; background:#ede9fe; color:#6d28d9; padding:6px 10px; border-radius:8px; font-size:12px; font-weight:bold; text-decoration:none;">📎 ${escHtml(f.name || 'ملف')} (فتح/تحميل)</a></div>`;
+          }).join('');
           html += `
             <div style="background:#f8fafc; border:1px solid #cbd5e1; padding:10px; border-radius:10px; margin-bottom:10px; text-align:right;">
               <div style="font-size:13px; font-weight:bold; color:#0f172a;">👤 ${escHtml(s.studentName)} (${escHtml(s.studentEmail)})</div>
