@@ -1411,23 +1411,67 @@
     // كل فترة بنتأكد إن النسخة اللي شغالة فعلاً هي أحدث نسخة منشورة، ولو فيه نسخة جديدة
     // بنعمل تحديث تلقائي للصفحة (غير وقت الامتحان عشان منقطعش على الطالب).
     async function checkForNewVersion() {
-      // ✅ نسخة آمنة: مفيش أي تحديث أو إعادة تحميل تلقائي (ده اللي كان بيعمل حلقة لا نهائية جوه الـ APK).
-      // بنعرض بس شريط صغير "فيه تحديث جديد"، والصفحة مبتتغيرش غير لما الطالب/الأدمن يدوس عليه بنفسه.
+      // 🔄 تحديث إجباري: أول ما المنصة تفتح (وكل دقيقة وعند الرجوع للتطبيق) بنقارن النسخة الشغالة بأحدث نسخة منشورة.
+      // لو فيه جديد بنعرض شاشة كاملة مفيهاش قفل: الطالب لازم يدوس "حدّث الآن" عشان يكمل. مفيش إعادة تحميل تلقائية (عشان مفيش حلقة لا نهائية).
       try {
+        if(document.getElementById('force-update')) return;
         const r = await fetch('/version.json?t=' + Date.now(), { cache: 'no-store' });
         if(!r.ok) return;
         const j = await r.json();
         if(!j || !j.v || j.v === window.APP_BUILD_VERSION) return;
-        if(document.getElementById('update-banner')) return;
-        const b = document.createElement('div');
-        b.id = 'update-banner';
-        b.style.cssText = 'position:fixed; left:12px; right:12px; bottom:76px; z-index:99997; background:#0284c7; color:white; text-align:center; padding:10px; border-radius:10px; font-size:13px; font-weight:bold; box-shadow:0 4px 14px rgba(0,0,0,0.3); cursor:pointer;';
-        b.innerText = '🔄 فيه تحديث جديد للمنصة — دوس هنا عشان تحدّث';
-        b.onclick = () => { window.location.href = window.location.pathname + '?v=' + encodeURIComponent(j.v); };
-        document.body.appendChild(b);
+        // لو الطالب في نص امتحان منعرضش الشاشة (عشان منضيّعش إجاباته)، وبنحاول تاني بعد دقيقة
+        const em = document.getElementById('exam-modal'), sb = document.getElementById('submit-exam-btn');
+        if(em && em.style.display === 'flex' && sb && sb.style.display !== 'none') return;
+        showForceUpdate(j.v);
       } catch(e) { /* من غير نت: نتجاهل */ }
     }
+
+    function showForceUpdate(newV) {
+      if(document.getElementById('force-update')) return;
+      const st = document.createElement('style');
+      st.textContent = '@keyframes fuFloat{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-10px) rotate(4deg)}}@keyframes fuGlow{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.45)}50%{box-shadow:0 0 0 14px rgba(255,255,255,0)}}#force-update *{box-sizing:border-box}#fu-btn:active{transform:scale(.97)}';
+      document.head.appendChild(st);
+      const o = document.createElement('div');
+      o.id = 'force-update';
+      o.setAttribute('dir', 'rtl');
+      o.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(120% 90% at 50% 0%,#7c3aed 0%,#4c1d95 55%,#1e1b4b 100%);color:#fff;font-family:inherit;text-align:center;overflow:auto';
+      o.innerHTML = `
+        <div style="width:100%;max-width:380px">
+          <div style="font-size:64px;animation:fuFloat 3s ease-in-out infinite;filter:drop-shadow(0 8px 18px rgba(0,0,0,.35))">🚀</div>
+          <div style="font-size:22px;font-weight:800;margin-top:10px">تحديث جديد لمنصة SCIENCE</div>
+          <div style="font-size:13px;line-height:1.7;opacity:.9;margin:10px 0 22px">فيه مميزات وإصلاحات جديدة.<br>لازم تحدّث دلوقتي عشان تكمل استخدام المنصة.</div>
+          <div id="fu-bar-wrap" style="display:none;height:12px;background:rgba(255,255,255,.18);border-radius:99px;overflow:hidden;margin-bottom:8px"><div id="fu-bar" style="height:100%;width:0;background:linear-gradient(90deg,#a5f3fc,#fff);border-radius:99px;transition:width .25s"></div></div>
+          <div id="fu-pc" style="display:none;font-size:13px;font-weight:700;margin-bottom:14px;direction:ltr"></div>
+          <button id="fu-btn" style="width:100%;border:0;border-radius:16px;padding:16px;font-size:17px;font-weight:800;color:#4c1d95;background:#fff;animation:fuGlow 2s infinite;cursor:pointer;font-family:inherit">⬇️ حدّث الآن</button>
+          <div id="fu-note" style="font-size:11px;opacity:.65;margin-top:14px">التحديث بياخد ثواني ومش هيمسح بياناتك.</div>
+        </div>`;
+      document.body.appendChild(o);
+      document.documentElement.style.overflow = 'hidden';
+      const btn = document.getElementById('fu-btn');
+      btn.onclick = async () => {
+        btn.disabled = true; btn.style.opacity = '.7'; btn.style.animation = 'none'; btn.textContent = 'جاري التحديث...';
+        document.getElementById('fu-bar-wrap').style.display = 'block';
+        const pcEl = document.getElementById('fu-pc'); pcEl.style.display = 'block';
+        const bar = document.getElementById('fu-bar');
+        const set = n => { n = Math.max(0, Math.min(100, Math.round(n))); bar.style.width = n + '%'; pcEl.textContent = n + '%'; };
+        let p = 0; set(0);
+        const t = setInterval(() => { p = Math.min(90, p + 2 + Math.random() * 5); set(p); }, 120);
+        try {
+          // نمسح الكاش المحلي (مش بنمس تسجيل الإشعارات) ونجبر المتصفح ينزّل الصفحة الجديدة من السيرفر
+          if(window.caches && caches.keys) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
+          await fetch(window.location.pathname, { cache: 'reload' }).catch(() => {});
+          await fetch('/', { cache: 'reload' }).catch(() => {});
+        } catch(e) { /* نكمل برضه */ }
+        clearInterval(t); set(100);
+        document.getElementById('fu-note').textContent = 'تم التنزيل ✓ جاري فتح النسخة الجديدة...';
+        setTimeout(() => { window.location.replace(window.location.pathname + '?v=' + encodeURIComponent(newV)); }, 600);
+      };
+    }
     window.checkForNewVersion = checkForNewVersion;
+    // أول ما المنصة تفتح (حتى قبل تسجيل الدخول) + كل دقيقة + عند الرجوع للتطبيق
+    setTimeout(checkForNewVersion, 600);
+    setInterval(checkForNewVersion, 60000);
+    document.addEventListener('visibilitychange', () => { if(!document.hidden) checkForNewVersion(); });
 
     onAuthStateChanged(auth, (user) => {
       if(user) {
